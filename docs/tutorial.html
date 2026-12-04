@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>permesso — Tutorial: dal primo permesso al primo report</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
-<meta name="description" content="Tutorial pratico di permesso: installa, autorizza il tuo target, scannerizza, leggi il report e metti il monitoraggio in cron. Dieci minuti.">
+<meta name="description" content="Tutorial pratico di permesso: installa, autorizza il tuo target, scannerizza, leggi il report, genera il piano di remediation e metti il monitoraggio in cron. Dieci minuti.">
 <style>
 :root{--ink:#182635;--muted:#5b6470;--line:#e5e2da;--paper:#fbfaf7;--card:#fff;
 --navy:#14273d;--navy2:#0e1b2e;--amber:#e8a13a;--green:#2e7d4f}
@@ -128,12 +128,22 @@ json:   scan-www.tuosito.it-20261127-120000.json</div>
 
   <div class="card">
     <span class="n">5</span>
+    <h3 data-i="s4b_t">Il piano di remediation</h3>
+    <p data-i="s4b_d">Dal report all'azione: aggiungi --remediation alla scansione e accanto al report trovi il piano — pacchetti di lavoro in ordine di priorità (P0–P3), ciascuno con passi, snippet di configurazione, comando di verifica e criteri di accettazione, più gli ID dei rilievi che risolve. Funziona anche a posteriori, offline, da qualsiasi scan JSON:</p>
+    <code class="cli">permesso remediation --json scan-www.tuosito.it-20261127.json \
+  --out piano.html --lang it</code>
+    <div class="out">remediation plan: piano.html
+packages: 2 (P0:0 P1:0 <span class="a">P2:1</span> P3:1) — 7 unique issues from 7 findings</div>
+  </div>
+
+  <div class="card">
+    <span class="n">6</span>
     <h3 data-i="s5_t">Siti WordPress: tutto automatico</h3>
     <p data-i="s5_d">Se il target è WordPress non configuri niente: permesso enumera versione core, plugin (referenze nella pagina + slug popolari via readme.txt) e temi; controlla utenti esposti via REST, debug.log e backup di wp-config verificati nel contenuto; poi incrocia le versioni con il database CC0 di wpvulnerability.net. WPScan non serve — né la sua licenza commerciale.</p>
   </div>
 
   <div class="card">
-    <span class="n">6</span>
+    <span class="n">7</span>
     <h3 data-i="s6_t">Monitoraggio continuo</h3>
     <p data-i="s6_d">monitor salva lo storico, confronta ogni run col precedente e restituisce exit 10 quando compaiono nuovi problemi gravi — perfetto per cron, CI o una mail d'allerta:</p>
     <code class="cli"># crontab -e
@@ -144,7 +154,7 @@ permesso portal   # pagina cliente + console dallo storico</code>
   </div>
 
   <div class="card">
-    <span class="n">7</span>
+    <span class="n">8</span>
     <h3 data-i="s7_t">Branding e consegna (per agenzie)</h3>
     <p data-i="s7_d">Metti nome, colore e footer della tua agenzia nel report che consegni al cliente; il PDF si esporta con un comando se hai Chromium o wkhtmltopdf:</p>
     <code class="cli">cat &gt; branding.json &lt;&lt;'EOF'
@@ -184,6 +194,8 @@ const I18N = {
   "s3_d":"Otterrai due file: report.html (quello che consegni) e il JSON della scansione (quello che rileggi). In console:",
   "s4_t":"Leggi il report",
   "s4_d":"In cima: i conteggi per gravità e la validazione. Ogni rilievo dice «Cosa significa» in italiano, il rimedio concreto e le evidenze. I rilievi con il badge ✓ sono stati riverificati con una seconda osservazione indipendente; i transitori (non riprodotti) vengono evidenziati, non spacciati per reali. I controlli che non hai potuto eseguire sono elencati: mai una promessa silenziosa.",
+  "s4b_t":"Il piano di remediation",
+  "s4b_d":"Dal report all'azione: aggiungi --remediation alla scansione e accanto al report trovi il piano — pacchetti di lavoro in ordine di priorità (P0–P3), ciascuno con passi, snippet di configurazione, comando di verifica e criteri di accettazione, più gli ID dei rilievi che risolve. Funziona anche a posteriori, offline, da qualsiasi scan JSON:",
   "s5_t":"Siti WordPress: tutto automatico",
   "s5_d":"Se il target è WordPress non configuri niente: permesso enumera versione core, plugin (referenze nella pagina + slug popolari via readme.txt) e temi; controlla utenti esposti via REST, debug.log e backup di wp-config verificati nel contenuto; poi incrocia le versioni con il database CC0 di wpvulnerability.net. WPScan non serve — né la sua licenza commerciale.",
   "s6_t":"Monitoraggio continuo",
@@ -207,6 +219,8 @@ const I18N = {
   "s3_d":"You get two files: report.html (the one you hand over) and the scan JSON (the one you re-read). On the console:",
   "s4_t":"Read the report",
   "s4_d":"At the top: severity counts and the validation note. Every finding carries 'What this means' in plain language, the concrete fix, and evidence. Findings with a ✓ badge were re-confirmed by an independent second observation; transients (not reproduced) are flagged, never passed off as real. Checks you could not run are listed — never a silent promise.",
+  "s4b_t":"The remediation plan",
+  "s4b_d":"From report to action: add --remediation to the scan and the plan lands next to the report — work packages in priority order (P0–P3), each with steps, config snippets, a verification command and acceptance criteria, plus the finding IDs it clears. It also works retroactively, offline, from any scan JSON:",
   "s5_t":"WordPress sites: fully automatic",
   "s5_d":"If the target runs WordPress you configure nothing: permesso enumerates the core version, plugins (page references + popular slugs via readme.txt) and themes; checks REST user exposure, debug.log and content-verified wp-config backups; then matches versions against the CC0 wpvulnerability.net database. WPScan is not needed — nor its commercial license.",
   "s6_t":"Continuous monitoring",
