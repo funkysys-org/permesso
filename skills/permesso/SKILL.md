@@ -76,8 +76,11 @@ anything beyond this list, ask the user first and let them decide.
 - Optional deeper tools (permesso picks them up automatically, reports them
   as skipped when absent): `pipx install "ssh-audit==3.9.0"`; nuclei
   (release binary), testssl.sh, Lynis — exact commands in `permesso doctor`.
-- Permissions: outbound HTTP/HTTPS to the authorized target only; optionally
-  port 22 for ssh-audit. Nothing else.
+- Network permissions: **scans reach the authorized target only** (HTTP/HTTPS;
+  optionally port 22 for ssh-audit) — nothing else during a scan. Separately,
+  the one-time nuclei setup below fetches its template database from the
+  official public repository (github.com/projectdiscovery) — disclose that
+  fetch to the user and run it during setup, never inside a scan window.
 
 ## Workflow
 
@@ -117,7 +120,10 @@ anything beyond this list, ask the user first and let them decide.
   user what was *not* checked — never imply a clean bill of health.
 - Nothing here is a pentest: permesso does not attempt exploitation — do not
   present the report as one.
-- First nuclei run downloads its template database (a few minutes, once).
+- nuclei needs its template database: fetch it during **setup** with
+  `nuclei -update-templates` (a few minutes, once — from the official public
+  repository, not from the target). Do this before the first scan so scans
+  themselves touch the authorized target only.
 - The authorization file is HMAC-signed with scope and expiry: tampering,
   expiry or a different host aborts the scan with exit 2 before any packet.
 - testssl.sh needs a DNS CLI tool (dig/host/nslookup) at runtime — bare
