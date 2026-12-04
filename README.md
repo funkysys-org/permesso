@@ -135,6 +135,16 @@ carry the consent provenance (`issuer · scheme · key id`) in the
 authorization section — evidence of *who* authorized the scan, not just
 that a file existed.
 
+## nullaosta — the consent authority (`service/`)
+
+The service that turns consent into third-party-verifiable evidence lives
+in [`service/`](service/README.md): a general authorization service
+(grantee asks → grantor proves → signed artifact) of which permesso scan
+authorizations are the first application. Self-hosted with docker compose
+behind your nginx; permesso verifies its tokens **offline** via a pinned
+public key. Deploy guide, nginx snippet and the security/limits notes are
+in the service README.
+
 ## Use it with AI agents
 
 The skill that drives permesso ships in the open `SKILL.md` format —

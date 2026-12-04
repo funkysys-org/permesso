@@ -1,0 +1,10 @@
+services:
+  nullaosta:
+    build: .
+    container_name: nullaosta
+    ports:
+      - "127.0.0.1:8321:8321"   # only the host nginx reaches the service
+    volumes:
+      - ./data:/data             # db + issuer seed (backup this!)
+    env_file: .env
+    restart: unless-stopped
