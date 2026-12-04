@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.6.0 — 2026-12-04
+
+- **Ed25519 authorization gate (Phase 1 of the consent-authority upgrade,
+  "nullaosta"-ready).** `permesso keygen --scheme ed25519` creates a local
+  Ed25519 keypair (RFC 8032, pure stdlib — the core stays dependency-free);
+  `authorize` signs with it and `verify` accepts two schemes:
+  - `hmac` (default, unchanged) — self-use, and every authorization written
+    by permesso ≤ 0.5.0 still verifies untouched;
+  - `ed25519` — signed by a separate consent authority whose public key the
+    user pins with `permesso authority add <pubkey-file> --name <authority>`
+    (`permesso authority list` shows what is pinned). An authorization from
+    an unpinned issuer aborts the scan with exit 2 **before any packet**,
+    with the exact `authority add` command to fix it.
+  Why: HMAC is symmetric, so the operator can always self-issue — fine for
+  your own assets, worthless as third-party consent evidence. Ed25519
+  separates the issuer (private key, the authority) from the verifier
+  (pinned public key): permesso verifies authorizations it could never
+  forge. The report and scan JSON now carry consent provenance
+  (`issuer · scheme · key id`) in the authorization section.
+  Implementation notes: `permesso/ed25519.py` is pinned by the RFC 8032 §7.1
+  test vectors AND by bidirectional OpenSSL cross-verification in the test
+  suite; signature length/point-encoding/non-canonical-S are all rejected.
+
 ## 0.5.0 — 2026-12-04
 
 - **`permesso remediation --json scan.json --out plan.html`** — prioritized

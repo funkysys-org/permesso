@@ -52,7 +52,11 @@ def run_scan(
     """
     opts = opts or {}
     started = dt.datetime.now(dt.timezone.utc)
-    payload = authz.verify(spec.host, key, opts.get("auth_dir", authz.DEFAULT_AUTH_DIR))
+    payload = authz.verify(
+        spec.host, key,
+        opts.get("auth_dir", authz.DEFAULT_AUTH_DIR),
+        key_path=opts.get("key_path", authz.DEFAULT_KEY_PATH),
+    )
 
     results, skipped, errors = FindingSet(), [], []
     adapters = resolve(opts.get("adapters", "auto"))

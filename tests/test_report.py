@@ -32,6 +32,19 @@ class ReportTest(unittest.TestCase):
     def setUp(self):
         self.html = render(DOC)
 
+    def test_provenance_defaults_for_legacy_docs(self):
+        # DOC has no issuer/scheme/key_id: must render as self · HMAC
+        self.assertIn("Consent issuer", self.html)
+        self.assertIn("self · HMAC", self.html)
+
+    def test_provenance_ed25519_third_party(self):
+        doc = dict(DOC)
+        doc["authorization"] = dict(DOC["authorization"], **{
+            "issuer": "nullaosta", "scheme": "ed25519", "key_id": "abc123def456",
+        })
+        out = render(doc)
+        self.assertIn("nullaosta · Ed25519 · key abc123def456", out)
+
     def test_contains_target_and_counts(self):
         self.assertIn("demo.local", self.html)
         self.assertIn("HIGH 1", self.html)

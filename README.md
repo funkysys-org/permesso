@@ -111,6 +111,30 @@ git clone https://github.com/funkysys-org/permesso.git
 cd permesso && pip install -e . && python3 -m unittest discover -s tests
 ```
 
+## Authorization gate: self-use and consent authorities
+
+Every scan still requires a signed authorization for the exact target
+(exit 2 before any packet otherwise). Two schemes, both stdlib-only:
+
+- **HMAC (default)** — `keygen` + `authorize` as always: you authorize
+  targets you own. Authorizations written by any permesso ≤ 0.5.0 keep
+  verifying untouched.
+- **Ed25519** — for third-party consent (agency reselling, a consent
+  authority such as *nullaosta*): the issuer holds the private key and
+  signs; the scanning machine only pins the public key:
+
+```bash
+permesso keygen --scheme ed25519          # local keypair (self-use)
+permesso authority add issuer.pub --name nullaosta   # pin an issuer
+permesso authority list
+```
+
+An authorization signed by an unpinned key aborts the scan with exit 2
+and the exact `authority add` command to fix it. Reports and scan JSON
+carry the consent provenance (`issuer · scheme · key id`) in the
+authorization section — evidence of *who* authorized the scan, not just
+that a file existed.
+
 ## Use it with AI agents
 
 The skill that drives permesso ships in the open `SKILL.md` format —

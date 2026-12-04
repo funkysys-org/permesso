@@ -17,6 +17,7 @@ STR = {
         "scope": "Scope & authorization",
         "target": "Target", "ports": "Ports",
         "authorized_for": "Authorized for", "scope_label": "Scope",
+        "issued_by": "Consent issuer",
         "issued": "Issued", "expires": "Expires",
         "scan_started": "Scan started", "scan_finished": "Scan finished",
         "skipped": "Checks skipped (tools not available on this machine)",
@@ -39,6 +40,7 @@ STR = {
         "scope": "Perimetro e autorizzazione",
         "target": "Obiettivo", "ports": "Porte",
         "authorized_for": "Autorizzato da", "scope_label": "Perimetro",
+        "issued_by": "Emittente del consenso",
         "issued": "Rilasciato", "expires": "Scade",
         "scan_started": "Scansione iniziata", "scan_finished": "Scansione finita",
         "skipped": "Controlli non eseguiti (strumenti non disponibili su questa macchina)",
@@ -137,6 +139,17 @@ def _card(f: dict, t: dict) -> str:
 </div>"""
 
 
+def _provenance(authz: dict) -> str:
+    """Human-readable consent provenance: issuer · scheme · key id."""
+    issuer = authz.get("issuer") or "self"
+    scheme = authz.get("scheme") or "hmac"
+    out = f"{issuer} · {'Ed25519' if scheme == 'ed25519' else 'HMAC'}"
+    kid = authz.get("key_id") or ""
+    if kid:
+        out += f" · key {kid}"
+    return out
+
+
 def render(result: dict, branding: dict | None = None) -> str:
     branding = branding or {}
     lang = branding.get("language", "en")
@@ -203,6 +216,7 @@ def render(result: dict, branding: dict | None = None) -> str:
   <div><b>{html.escape(t['target'])}</b> {html.escape(result.get('host',''))}</div>
   <div><b>{html.escape(t['ports'])}</b> {html.escape(', '.join(map(str, result.get('ports', []))))}</div>
   <div><b>{html.escape(t['authorized_for'])}</b> {html.escape(str(authz.get('owner','?')))}</div>
+  <div><b>{html.escape(t['issued_by'])}</b> {html.escape(_provenance(authz))}</div>
   <div><b>{html.escape(t['scope_label'])}</b> {html.escape(str(authz.get('scope','?')))}</div>
   <div><b>{html.escape(t['issued'])}</b> {html.escape(str(authz.get('issued_at','?')))}</div>
   <div><b>{html.escape(t['expires'])}</b> {html.escape(str(authz.get('expires_at','?')))}</div>

@@ -7,7 +7,7 @@ import pathlib
 import sys
 import time
 
-from . import __version__, authorization as authz
+from . import __version__, authorization as authz, ed25519
 from .branding import load as load_branding
 from .history import diff as diff_scans
 from .history import render_text as render_diff
@@ -18,21 +18,50 @@ from .targets import TargetSpec
 
 def _cmd_keygen(args) -> int:
     path = args.key_path or authz.DEFAULT_KEY_PATH
+    if args.scheme == "ed25519":
+        seed, pub = authz.load_or_create_keypair(path)
+        print(f"Ed25519 keypair ready: {path} (+ {path}.pub)")
+        print(f"public key : {pub.hex()}")
+        print(f"key id     : {ed25519.fingerprint(pub)}")
+        print("share the .pub file — whoever pins it can verify your authorizations")
+        return 0
     authz.load_or_create_key(path)
     print(f"signing key ready: {path}")
     return 0
 
 
 def _cmd_authorize(args) -> int:
-    key = authz.load_or_create_key(args.key_path or authz.DEFAULT_KEY_PATH)
+    key_path = args.key_path or authz.DEFAULT_KEY_PATH
+    scheme = authz.detect_scheme(key_path)
+    key = (authz.load_or_create_keypair(key_path)[0]
+           if scheme == "ed25519" else authz.load_or_create_key(key_path))
     doc = authz.authorize(
         target=args.target, owner=args.owner, key=key,
         scope=args.scope, days=args.days,
         auth_dir=args.auth_dir or authz.DEFAULT_AUTH_DIR,
+        scheme=scheme, issuer=args.issuer,
     )
     payload = doc["authorization"]
     print(f"authorization saved for {payload['target']} "
-          f"(scope={payload['scope']}, expires {payload['expires_at']})")
+          f"(scheme={doc['scheme']}, issuer={payload['issuer']}, "
+          f"scope={payload['scope']}, expires {payload['expires_at']})")
+    return 0
+
+
+def _cmd_authority_add(args) -> int:
+    kid = authz.authority_add(args.pubkey_file, name=args.name)
+    print(f"trusted issuer pinned: {kid} ({args.name or args.pubkey_file})")
+    return 0
+
+
+def _cmd_authority_list(args) -> int:
+    entries = authz.authorities_list()
+    if not entries:
+        print("no trusted issuer keys — add one with: "
+              "permesso authority add <pubkey-file> --name <authority>")
+        return 0
+    for e in entries:
+        print(f"{e['key_id']}  {e.get('name', '?')}  (added {e.get('added_at', '?')})")
     return 0
 
 
@@ -54,6 +83,7 @@ def _cmd_scan(args) -> int:
     opts = {
         "adapters": args.adapters,
         "auth_dir": args.auth_dir or authz.DEFAULT_AUTH_DIR,
+        "key_path": args.key_path or authz.DEFAULT_KEY_PATH,
         "adapter_timeout": args.adapter_timeout,
         "lynis_report": args.lynis_report,
         "plain_language": args.plain_language,
@@ -179,6 +209,7 @@ def _cmd_monitor(args) -> int:
     opts = {
         "adapters": args.adapters,
         "auth_dir": args.auth_dir or authz.DEFAULT_AUTH_DIR,
+        "key_path": args.key_path or authz.DEFAULT_KEY_PATH,
         "adapter_timeout": args.adapter_timeout,
         "lynis_report": args.lynis_report,
         "plain_language": args.plain_language,
@@ -215,6 +246,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("keygen", help="create the local signing key")
     p.add_argument("--key-path", default=None)
+    p.add_argument("--scheme", choices=("hmac", "ed25519"), default="hmac",
+                   help="hmac (default, self-use) or ed25519 (separate-consent ready)")
     p.set_defaults(fn=_cmd_keygen)
 
     p = sub.add_parser("authorize", help="authorize a target you own")
@@ -224,7 +257,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--days", type=int, default=30)
     p.add_argument("--key-path", default=None)
     p.add_argument("--auth-dir", default=None)
+    p.add_argument("--issuer", default="self",
+                   help="identity of the signer (default: self)")
     p.set_defaults(fn=_cmd_authorize)
+
+    p = sub.add_parser("authority", help="manage trusted consent-issuer keys")
+    asub = p.add_subparsers(dest="authority_cmd", required=True)
+    pa = asub.add_parser("add", help="pin an issuer's public key (raw 32B or 64 hex chars)")
+    pa.add_argument("pubkey_file")
+    pa.add_argument("--name", default="", help="issuer name, e.g. nullaosta")
+    pa.set_defaults(fn=_cmd_authority_add)
+    pl = asub.add_parser("list", help="list pinned issuer keys")
+    pl.set_defaults(fn=_cmd_authority_list)
 
     p = sub.add_parser("scan", help="scan an authorized target")
     p.add_argument("--target", required=True, help="bare host or IP (no URL)")

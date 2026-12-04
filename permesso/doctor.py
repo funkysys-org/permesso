@@ -75,6 +75,13 @@ def base_checks() -> list[tuple[str, bool, str]]:
     for tool in ("openssl", "git", "pipx"):
         ok, detail = which(tool)
         checks.append((tool, ok, detail))
+    from . import authorization as authz
+    n_trusted = len(authz.authorities_list())
+    checks.append((
+        "authorization gate", True,
+        "HMAC + Ed25519 (RFC 8032, stdlib) · "
+        f"{n_trusted} trusted issuer key(s)",
+    ))
     return checks
 
 
