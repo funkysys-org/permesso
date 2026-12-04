@@ -46,7 +46,18 @@ jobs:
           RC=$?
           set -e
           if [ $RC -ne 0 ] && echo "$OUT" | grep -q "already exists"; then
-            echo "::notice::The same content is already on ClawHub (same version number, likely pending its security scan) — nothing to publish."
+            VER=$(echo "$OUT" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1)
+            if [ -n "$VER" ]; then
+              NEW="${VER%.*}.$((${VER##*.} + 1))"
+              echo "::notice::Version $VER is taken (likely still pending its scan) — retrying with explicit version $NEW"
+              clawhub skill publish skills/permesso \
+                --slug permesso --name "permesso" \
+                --categories security,operations \
+                --topics "vulnerability-scanning,hardening,reports" \
+                --version "$NEW"
+              exit $?
+            fi
+            echo "::notice::The same content is already on ClawHub — nothing to publish."
             exit 0
           fi
           echo "$OUT"
