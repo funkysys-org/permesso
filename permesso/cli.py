@@ -36,6 +36,14 @@ def _cmd_authorize(args) -> int:
     return 0
 
 
+def _plan_out_path(out_path: str | None, host: str, stamp: str) -> str:
+    """Remediation plan path: derived from the report path, else default."""
+    if out_path:
+        p = pathlib.Path(out_path)
+        return str(p.with_name(p.stem + "-remediation.html"))
+    return f"remediation-{host}-{stamp}.html"
+
+
 def _cmd_scan(args) -> int:
     try:
         spec = TargetSpec.parse(args.target, args.ports)
@@ -62,7 +70,10 @@ def _cmd_scan(args) -> int:
     out_path = args.out or f"report-{spec.host}-{stamp}.html"
     pathlib.Path(json_path).write_text(json.dumps(doc, indent=2))
     branding = load_branding(args.branding)
-    branding.setdefault("language", args.lang)  # --lang drives report labels too
+    # explicit assignment: load() pre-fills language from DEFAULTS, so a
+    # setdefault here never fires and --lang silently stopped driving the
+    # chrome (regression vs the documented 0.3.0 behavior) — the flag wins.
+    branding["language"] = args.lang
     pathlib.Path(out_path).write_text(render(doc, branding))
     counts = doc["counts"]
     total = len(doc["findings"])
@@ -73,6 +84,13 @@ def _cmd_scan(args) -> int:
     for s in doc["skipped"]:
         print(f"skipped {s['adapter']}: {s['reason']}")
     print(f"report: {out_path}\njson:   {json_path}")
+    if getattr(args, "remediation", False):
+        from .remediation import build_plan
+        from .report.plan import render_plan
+        plan_path = _plan_out_path(args.out, spec.host, stamp)
+        pathlib.Path(plan_path).write_text(
+            render_plan(build_plan(doc, lang=args.lang), branding))
+        print(f"remediation plan: {plan_path}")
     return 0
 
 
@@ -80,6 +98,30 @@ def _cmd_report(args) -> int:
     doc = json.loads(pathlib.Path(args.json).read_text())
     pathlib.Path(args.out).write_text(render(doc, load_branding(args.branding)))
     print(f"report: {args.out}")
+    return 0
+
+
+def _cmd_remediation(args) -> int:
+    doc = json.loads(pathlib.Path(args.json).read_text())
+    branding = load_branding(args.branding)
+    branding["language"] = args.lang  # CLI flag wins over branding defaults
+    from .remediation import build_plan
+    from .report.plan import render_plan
+    plan = build_plan(doc, lang=args.lang)
+    pathlib.Path(args.out).write_text(render_plan(plan, branding))
+    counts = {p["priority"]: 0 for p in plan["packages"]}
+    for p in plan["packages"]:
+        counts[p["priority"]] += 1
+    print(f"remediation plan: {args.out}")
+    print(f"packages: {len(plan['packages'])} "
+          f"(P0:{counts.get('P0', 0)} P1:{counts.get('P1', 0)} "
+          f"P2:{counts.get('P2', 0)} P3:{counts.get('P3', 0)}) — "
+          f"{plan['unique_count']} unique issues from "
+          f"{plan['finding_count']} findings")
+    unmatched = len(plan["coverage"]["unmatched"])
+    if unmatched:
+        print(f"note: {unmatched} finding(s) have no packaged rule — "
+              f"listed in the plan's coverage section, never dropped.")
     return 0
 
 
@@ -202,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--validate", action="store_true",
                    help="non-destructive validation: re-check every passive finding "
                         "with an independent second observation")
+    p.add_argument("--remediation", action="store_true",
+                   help="also write a remediation-plan HTML next to the report")
     p.add_argument("--lang", default="en", choices=("en", "it"),
                    help="language for plain-language text")
     p.set_defaults(fn=_cmd_scan)
@@ -211,6 +255,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", required=True)
     p.add_argument("--branding", default=None, help="branding.json path")
     p.set_defaults(fn=_cmd_report)
+
+    p = sub.add_parser("remediation",
+                       help="generate a prioritized remediation plan "
+                            "(work packages + snippets) from a scan JSON — "
+                            "offline, no target contact")
+    p.add_argument("--json", required=True, help="scan JSON to build from")
+    p.add_argument("--out", required=True, help="HTML plan path")
+    p.add_argument("--branding", default=None, help="branding.json path")
+    p.add_argument("--lang", default="en", choices=("en", "it"),
+                   help="language for the plan chrome and package titles")
+    p.set_defaults(fn=_cmd_remediation)
 
     p = sub.add_parser("diff", help="compare two scan JSONs (drift)")
     p.add_argument("old")

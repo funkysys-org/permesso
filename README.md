@@ -27,21 +27,29 @@ SMBs and web agencies. One command, a report a human can act on.
 4. **Report** — self-contained HTML (inline CSS, print-friendly) + machine
    readable JSON; brandable via `branding.json` (agency name, text logo,
    accent color, footer) and localized EN/IT.
-5. **Drift** — `permesso diff old.json new.json` reports new / resolved /
+5. **Remediation plan (`permesso remediation`)** — from any stored scan JSON:
+   findings deduped across ports, mapped by deterministic offline rules to
+   prioritized work packages (P0–P3) with effort, owner, stack-aware code
+   snippets (Apache/nginx hint from the banner), verification commands and
+   acceptance criteria — each listing the finding IDs it clears. Findings no
+   rule covers are never dropped: they land in an explicit "investigate"
+   package with a coverage section. `scan --remediation` writes the plan
+   next to the report in one run. EN/IT, brandable, zero target contact.
+6. **Drift** — `permesso diff old.json new.json` reports new / resolved /
    kept findings; exit code 10 when new CRITICAL/HIGH appear (wire it to
    cron or CI for alerting).
-6. **Validation (`--validate`)** — non-destructive: every passive finding is
+7. **Validation (`--validate`)** — non-destructive: every passive finding is
    re-confirmed by an independent second observation (or marked transient);
    tool findings carry their own match evidence. Verified findings show a ✓
    badge. No payloads are ever sent; active exploitation is out of scope.
-7. **Portal (`permesso portal`)** — static client portal + agency console
+8. **Portal (`permesso portal`)** — static client portal + agency console
    built from scan history: index of all targets, per-target severity trend,
    drift, and links to every report. Host the folder anywhere.
-8. **PDF (`permesso pdf report.html`)** — export via wkhtmltopdf or headless
+9. **PDF (`permesso pdf report.html`)** — export via wkhtmltopdf or headless
    Chromium when available; a clear install hint when not.
-9. **WordPress (built-in)** — detection, plugin/theme enumeration, user/log/
-   config exposure, and vulnerability matching against the CC0
-   wpvulnerability.net database. No WPScan, no commercial license needed.
+10. **WordPress (built-in)** — detection, plugin/theme enumeration, user/log/
+    config exposure, and vulnerability matching against the CC0
+    wpvulnerability.net database. No WPScan, no commercial license needed.
 
 ## Quickstart
 
@@ -65,6 +73,10 @@ permesso scan --target www.example.com --out report.html \
 
 # track what changed between two scans (exit 10 = new CRITICAL/HIGH)
 permesso diff scan-old.json scan-new.json
+
+# remediation plan: prioritized work packages (P0–P3) from any stored scan
+# JSON — or add --remediation to the scan command to write it in the same run
+permesso remediation --json scan.json --out remediation-plan.html
 
 # client portal + agency console from scan history; PDF export
 permesso portal

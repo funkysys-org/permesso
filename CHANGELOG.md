@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.0 — 2026-12-04
+
+- **`permesso remediation --json scan.json --out plan.html`** — prioritized
+  remediation plans from any stored scan JSON: findings are deduped across
+  ports, then mapped by deterministic, offline rules to work packages with
+  priority (P0–P3), effort, owner, steps, stack-aware code snippets (Apache
+  vs nginx hint taken from the banner evidence), verification commands and
+  acceptance criteria — each listing the finding IDs it clears. Findings no
+  rule covers are never dropped: they land in an explicit "investigate"
+  package and a coverage section (skipped adapters, scan notes). EN/IT
+  chrome, brandable like the report, stdlib-only, zero target contact.
+- **`permesso scan --remediation`** — write the plan next to the report in
+  one run (path derived from --out: report.html → report-remediation.html).
+- **Fix: `--lang` drives the report chrome again** — branding.load()
+  pre-fills `language` from DEFAULTS, so the `setdefault` in the scan
+  command never fired and `scan --lang it` rendered English chrome while
+  0.3.0 claimed otherwise. The CLI flag now explicitly wins.
+- 20 new tests (tests/test_remediation.py); suite at 81. Live-validated
+  against a real WordPress site scan (20 findings → 14 unique → 4 packages,
+  full coverage, zero unmatched).
+
 ## 0.4.0 — 2026-11-27
 
 - **WordPress adapter (built-in, MIT-clean — no WPScan, no license):**

@@ -1,7 +1,7 @@
 ---
 name: permesso
 description: Permission-gated security scans with fix-ready reports.
-version: 1.0.1
+version: 1.1.0
 author: funkysys-org
 license: MIT
 metadata:
@@ -17,7 +17,7 @@ stdlib-only core, zero required API keys); this skill teaches the agent to
 drive it safely and translate its findings for non-experts.
 
 **Scope of this skill: exactly what these commands do, nothing else** —
-`permesso keygen | authorize | scan | monitor | diff | doctor | portal | pdf`.
+`permesso keygen | authorize | scan | monitor | diff | report | remediation | doctor | portal | pdf`.
 No other binaries, no improvised flags, no chained tools. If the task needs
 anything beyond this list, ask the user first and let them decide.
 
@@ -29,7 +29,9 @@ anything beyond this list, ask the user first and let them decide.
 2. Never suggest bypassing, editing, or weakening the authorization gate.
    An `UNAUTHORIZED` exit means re-run `permesso authorize`, nothing else.
 3. Passive checks are still network activity: the gate applies to every
-   command that touches the target, including `monitor`.
+   command that touches the target, including `monitor`. `report` and
+   `remediation` read local scan JSON only — no target contact, no gate —
+   but build plans/reports only from scans that were authorized.
 
 ## Tool & scope bounds (anti excessive-agency)
 
@@ -59,8 +61,8 @@ anything beyond this list, ask the user first and let them decide.
 - **Quote, don't dump**: summarize `scan.json` (counts + top findings) and
   quote evidence in a few lines at most; never paste whole reports or full
   scanner output — show a short excerpt instead.
-- **Deliver artifacts as files** (`report.html`, the `portal/` folder): hand
-  over the file rather than inlining the full HTML.
+- **Deliver artifacts as files** (`report.html`, the `remediation` plan, the
+  `portal/` folder): hand over the file rather than inlining the full HTML.
 - **References are links to show the user**, not URLs to fetch automatically.
 
 ## Requirements
@@ -68,7 +70,7 @@ anything beyond this list, ask the user first and let them decide.
 - Python ≥ 3.10. Install once (no root, no API keys, no env vars), pinning a
   known-good release:
   ```bash
-  pipx install permesso==0.4.0      # or: pip install permesso==0.4.0
+  pipx install permesso==0.5.0      # or: pip install permesso==0.5.0
   permesso doctor              # environment check + missing-tool recipes
   ```
 - Optional deeper tools (permesso picks them up automatically, reports them
@@ -87,11 +89,21 @@ anything beyond this list, ask the user first and let them decide.
 3. **Scan**:
    `permesso scan --target <host> --plain-language --lang en --out report.html --json scan.json`
    Completion criterion: `report.html` + `scan.json` written; read the JSON.
-4. **Interpret for the customer**: every finding gets business impact + the
-   concrete fix for their actual stack (nginx? WordPress? managed host?).
-   The report's "what this means" text is the floor, not the ceiling.
-5. **Deliver** `report.html` (self-contained, printable, brandable via
-   `branding.json`). For recurring checks:
+   Add `--remediation` to also write the remediation plan next to the report
+   in the same run.
+4. **Remediation plan (optional, offline)**:
+   `permesso remediation --json scan.json --out remediation-plan.html --lang en`
+   Completion criterion: plan written — prioritized work packages (P0–P3)
+   with effort, owner, stack-aware snippets, verification and acceptance
+   criteria, each listing the finding IDs it clears. Read the coverage
+   section: unmatched findings land in an explicit "investigate" package —
+   report them; the plan never silently drops or overclaims.
+5. **Interpret for the customer**: every finding gets business impact + the
+   concrete fix for their actual stack (nginx? WordPress? managed host?). The
+   report's "what this means" text and the plan's packages are the floor,
+   not the ceiling.
+6. **Deliver** `report.html` + the remediation plan (self-contained,
+   printable, brandable via `branding.json`). For recurring checks:
    `permesso monitor --target <host>` from cron/CI — history, drift, exit 10
    on new CRITICAL/HIGH findings.
 
@@ -104,6 +116,17 @@ anything beyond this list, ask the user first and let them decide.
 - First nuclei run downloads its template database (a few minutes, once).
 - The authorization file is HMAC-signed with scope and expiry: tampering,
   expiry or a different host aborts the scan with exit 2 before any packet.
+- testssl.sh needs a DNS CLI tool (dig/host/nslookup) at runtime — bare
+  containers lack it and the TLS audit aborts with a FATAL
+  "Neither 'dig', 'host', 'drill' nor 'nslookup' is present" (its JSON
+  debris lands in a file literally named `-`). Install `dnsutils` before the
+  scan and clean up the `-` litter afterwards.
+- Scanning can get the source public IP REJECT-banned by the target's
+  hosting perimeter (fail2ban/IPS): symptom is instant "Connection refused"
+  on all target ports while other vantage points see the site up. Before
+  re-scanning, do ONE reachability check; report bans honestly with the
+  public IP and let the user decide (wait / owner unban / different
+  vantage) — spaced retries, never hammering.
 
 ## Verification
 
@@ -111,3 +134,6 @@ anything beyond this list, ask the user first and let them decide.
 - `scan.json` holds counts and the full findings; the HTML report is the
   customer-facing artifact and shows scope, owner and expiry of the
   authorization backing it.
+- The remediation plan prints a package summary (P0–P3 counts, unique vs
+  raw findings) and warns when findings have no packaged rule — read that
+  output before delivering.
