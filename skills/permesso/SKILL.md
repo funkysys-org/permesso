@@ -1,7 +1,7 @@
 ---
 name: permesso
 description: Permission-gated security scans with fix-ready reports.
-version: 1.0.7
+version: 1.0.8
 author: funkysys-org
 license: MIT
 metadata:
@@ -81,12 +81,12 @@ anything beyond this list, ask the user first and let them decide.
   Lynis is host-side (runs on the target server under its owner, not from
   here). Absent tools are reported as skipped — exact install recipes in
   `permesso doctor`.
-- Network permissions: **scans reach the authorized target only** — HTTP/HTTPS
-  always; port 22 additionally, and only, when the user asked for an SSH
-  audit of that host with ssh-audit. Nothing else during a scan. Separately,
-  the one-time nuclei setup below fetches its template database from the
-  official public repository (github.com/projectdiscovery) — disclose that
-  fetch to the user and run it during setup, never inside a scan window.
+- Network reach during a scan = **the authorized target only, nothing
+  else**. HTTP/HTTPS always; the SSH port (22) only when the user asked for
+  an SSH audit of that host with ssh-audit. The one-time nuclei template
+  setup below is the only other fetch — from the official public repository
+  (github.com/projectdiscovery), disclosed to the user, run during setup,
+  never inside a scan window.
 
 ## Workflow
 
@@ -126,10 +126,12 @@ anything beyond this list, ask the user first and let them decide.
   user what was *not* checked — never imply a clean bill of health.
 - Nothing here is a pentest: permesso does not attempt exploitation — do not
   present the report as one.
-- nuclei needs its template database: fetch it during **setup** with
-  `nuclei -update-templates` (a few minutes, once — from the official public
-  repository, not from the target). Do this before the first scan so scans
-  themselves touch the authorized target only.
+- nuclei needs its template database: **suggest the user run it themselves
+  during setup** — `nuclei -update-templates` (a few minutes, once, from the
+  official public repository, not from the target). The agent never runs
+  non-permesso binaries itself: the command allowlist stands, this is the
+  user's one-time setup action on their own machine. Do it before the first
+  scan so scans themselves touch the authorized target only.
 - The authorization file is HMAC-signed with scope and expiry: tampering,
   expiry or a different host aborts the scan with exit 2 before any packet.
 - testssl.sh needs a DNS CLI tool (dig/host/nslookup) at runtime — bare
