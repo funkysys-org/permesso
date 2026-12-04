@@ -1,7 +1,7 @@
 ---
 name: permesso
 description: Permission-gated security scans with fix-ready reports.
-version: 1.0.6
+version: 1.0.7
 author: funkysys-org
 license: MIT
 metadata:
@@ -73,11 +73,17 @@ anything beyond this list, ask the user first and let them decide.
   pipx install permesso==0.5.0      # or: pip install permesso==0.5.0
   permesso doctor              # environment check + missing-tool recipes
   ```
-- Optional deeper tools (permesso picks them up automatically, reports them
-  as skipped when absent): `pipx install "ssh-audit==3.9.0"`; nuclei
-  (release binary), testssl.sh, Lynis — exact commands in `permesso doctor`.
-- Network permissions: **scans reach the authorized target only** (HTTP/HTTPS;
-  optionally port 22 for ssh-audit) — nothing else during a scan. Separately,
+- Everything runs in user space — permesso needs no elevated privileges
+  anywhere; system package installs are always the user's own call.
+- Optional adapters, each used only when installed AND relevant to the
+  target: ssh-audit (`pipx install "ssh-audit==3.9.0"`) audits SSH servers;
+  nuclei (release binary) runs template checks; testssl.sh audits TLS;
+  Lynis is host-side (runs on the target server under its owner, not from
+  here). Absent tools are reported as skipped — exact install recipes in
+  `permesso doctor`.
+- Network permissions: **scans reach the authorized target only** — HTTP/HTTPS
+  always; port 22 additionally, and only, when the user asked for an SSH
+  audit of that host with ssh-audit. Nothing else during a scan. Separately,
   the one-time nuclei setup below fetches its template database from the
   official public repository (github.com/projectdiscovery) — disclose that
   fetch to the user and run it during setup, never inside a scan window.
