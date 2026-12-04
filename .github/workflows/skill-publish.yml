@@ -39,10 +39,14 @@ jobs:
             exit 1
           }
           set +e
+          # The SKILL.md frontmatter is the source of truth for versions:
+          # bump `version:` there with every skill change; this publish pins it.
+          VER=$(sed -n 's/^version: *//p' skills/permesso/SKILL.md | head -1 | tr -d '[:space:]')
           OUT=$(clawhub skill publish skills/permesso \
             --slug permesso --name "permesso" \
             --categories security,operations \
-            --topics "vulnerability-scanning,hardening,reports" 2>&1)
+            --topics "vulnerability-scanning,hardening,reports" \
+            ${VER:+--version "$VER"} 2>&1)
           RC=$?
           set -e
           if [ $RC -ne 0 ] && echo "$OUT" | grep -q "already exists"; then
