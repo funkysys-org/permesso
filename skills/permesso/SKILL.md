@@ -1,7 +1,7 @@
 ---
 name: permesso
 description: Permission-gated security scans with fix-ready reports.
-version: 1.0.5
+version: 1.0.6
 author: funkysys-org
 license: MIT
 metadata:
@@ -87,12 +87,16 @@ anything beyond this list, ask the user first and let them decide.
    `permesso keygen` → `permesso authorize --target <host> --owner <email>`.
    Completion criterion: authorization file saved under `~/.permesso/`.
 3. **Scan**:
-   `permesso scan --target <host> --plain-language --lang en --out report.html --json scan.json`
-   Completion criterion: `report.html` + `scan.json` written; read the JSON.
+   `permesso scan --target <host> --plain-language --lang <lang> --out report.html --json scan.json`
+   `<lang>` is the user's choice — ask which language they want the report
+   in (permesso supports `en` and `it`) and default to the user's
+   conversation language. Completion criterion: `report.html` + `scan.json`
+   written; read the JSON.
    Add `--remediation` to also write the remediation plan next to the report
    in the same run.
 4. **Remediation plan (optional, offline)**:
-   `permesso remediation --json scan.json --out remediation-plan.html --lang en`
+   `permesso remediation --json scan.json --out remediation-plan.html --lang <lang>`
+   Use the same language the user chose for the report.
    Completion criterion: plan written — prioritized work packages (P0–P3)
    with effort, owner, stack-aware snippets, verification and acceptance
    criteria, each listing the finding IDs it clears. Read the coverage
