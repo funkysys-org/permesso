@@ -1,7 +1,7 @@
 ---
 name: permesso
 description: Permission-gated security scans with fix-ready reports.
-version: 1.0.9
+version: 1.0.10
 author: funkysys-org
 license: MIT
 metadata:
@@ -28,9 +28,10 @@ anything beyond this list, ask the user first and let them decide.
    to test `<target>`?" — and record the answer before any command.
 2. Never suggest bypassing, editing, or weakening the authorization gate.
    An `UNAUTHORIZED` exit means the authorization is missing, expired, for
-   a different target, or from an issuer not pinned: fix exactly what the
-   error names — re-run `permesso authorize` for self-owned targets, or
-   pin the issuer's public key for authority-issued documents — and never
+   a different target, or from an issuer not pinned: show the user exactly
+   what the error names and let them decide — they may re-run
+   `permesso authorize` for self-owned targets, or choose to pin the
+   issuer's public key for authority-issued documents — and never
    overwrite an authority-issued document with a self-issued one.
 3. Passive checks are still network activity: the gate applies to every
    command that touches the target, including `monitor`. `report` and
@@ -101,14 +102,16 @@ anything beyond this list, ask the user first and let them decide.
    - target the user owns: `permesso keygen` →
      `permesso authorize --target <host> --owner <email>`.
    - authorization issued by a consent authority (e.g. nullaosta): the
-     user hands over a signed authorization document — save it as
-     `~/.permesso/authorizations/<target>.auth.json`; and once per
-     machine, when the user provides the issuer's public-key file, pin
-     it with `permesso authority add <pubkey-file> --name <authority>`
+     user hands over a signed authorization document and asks you to
+     install it — save it as `~/.permesso/authorizations/<target>.auth.json`
+     only on the user's explicit request; and once per machine, only when
+     the user provides the issuer's public-key file and asks you to pin
+     it, run `permesso authority add <pubkey-file> --name <authority>`
      (it reads one local file and writes one local trust-anchor file —
-     nothing else). The gate then verifies offline against pinned keys:
-     an authorization from an issuer not pinned stops the scan with exit
-     2 and names the key to pin. Never ask the user for private keys —
+     nothing else). Trust anchors are the user's decision, never the
+     agent's: if the gate stops a scan with exit 2 because an issuer is
+     not pinned, show the user the key id from the error and let them
+     decide whether to pin it. Never ask the user for private keys —
      only the public key file is ever pinned.
    Completion criterion: authorization file saved under `~/.permesso/`.
 3. **Scan**:
