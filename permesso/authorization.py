@@ -43,8 +43,8 @@ def _canonical(payload: dict) -> bytes:
 def load_or_create_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
     p = pathlib.Path(key_path)
     if p.exists():
-        return p.read_bytes().strip()
-    p.parent.mkdir(parents=True, exist_ok=True)
+        return p.read_bytes()          # binary: NEVER strip (whitespace-
+    p.parent.mkdir(parents=True, exist_ok=True)  # valued bytes are valid key bytes)
     key = secrets.token_bytes(32)
     p.write_bytes(key)
     os.chmod(p, 0o600)
@@ -52,11 +52,16 @@ def load_or_create_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
 
 
 def load_or_create_keypair(key_path: str = DEFAULT_KEY_PATH) -> tuple[bytes, bytes]:
-    """Load (or create) a local Ed25519 keypair: (seed, public_key)."""
+    """Load (or create) a local Ed25519 keypair: (seed, public_key).
+
+    Binary files are read as-is: a key byte can hold any value, including
+    the ones bytes.strip() would remove — stripping here silently corrupts
+    ~1 key in 20 (found by a flaky test, pinned by a regression test).
+    """
     seed_p = pathlib.Path(key_path)
     pub_p = pathlib.Path(str(key_path) + ".pub")
     if seed_p.exists() and pub_p.exists():
-        return seed_p.read_bytes().strip(), pub_p.read_bytes().strip()
+        return seed_p.read_bytes(), pub_p.read_bytes()
     seed = ed25519.generate_seed()
     pub = ed25519.public_key(seed)
     seed_p.parent.mkdir(parents=True, exist_ok=True)
@@ -77,14 +82,17 @@ def key_id(key: bytes) -> str:
 
 
 def authority_add(pubkey_file: str, name: str = "",
-                   trusted_dir: str = TRUSTED_AUTHORITY_DIR) -> str:
+                  trusted_dir: str = TRUSTED_AUTHORITY_DIR) -> str:
     """Pin a consent authority's public key; returns its key_id."""
-    raw = pathlib.Path(pubkey_file).read_bytes().strip()
-    if len(raw) == 64:
+    raw = pathlib.Path(pubkey_file).read_bytes()   # binary: no strip
+    if len(raw) != 32:
+        # text form: 64 hex chars, possibly with surrounding whitespace
         try:
-            raw = bytes.fromhex(raw.decode("ascii"))
+            candidate = bytes.fromhex(raw.decode("ascii").strip())
         except (UnicodeDecodeError, ValueError):
-            pass
+            candidate = raw
+        if len(candidate) == 32:
+            raw = candidate
     if len(raw) != 32:
         raise AuthorizationError(
             "public key file must be 32 raw bytes (or 64 hex chars), "
@@ -175,12 +183,12 @@ def _resolve_issuer_pubkey(doc: dict, key_path: str,
     kid = doc.get("key_id", "")
     local_pub = pathlib.Path(str(key_path) + ".pub")
     if local_pub.exists():
-        pub = local_pub.read_bytes().strip()
+        pub = local_pub.read_bytes()      # binary key material: no strip
         if ed25519.fingerprint(pub) == kid:
             return pub, None  # self-issued
     pinned = pathlib.Path(trusted_dir) / f"{kid}.pub"
     if pinned.exists():
-        return pinned.read_bytes().strip(), None
+        return pinned.read_bytes(), None  # binary: no strip
     return None, (
         f"Authorization key '{kid or '?'}' is not trusted on this machine. "
         "Add the issuing authority's public key: "

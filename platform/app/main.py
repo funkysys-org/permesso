@@ -32,6 +32,7 @@ class Settings:
     base_url: str = "http://localhost:8322"
     data_dir: str = "/data"
     nullaosta_url: str = "http://localhost:8321"
+    nullaosta_admin_token: str = ""      # enables the consent-registry view
     admin_email: str = ""
     admin_password: str = ""
 
@@ -42,6 +43,7 @@ class Settings:
             data_dir=os.environ.get("DATA_DIR", "/data"),
             nullaosta_url=os.environ.get("NULLAOSTA_URL",
                                          "http://localhost:8321"),
+            nullaosta_admin_token=os.environ.get("NULLAOSTA_ADMIN_TOKEN", ""),
             admin_email=os.environ.get("ADMIN_EMAIL", ""),
             admin_password=os.environ.get("ADMIN_PASSWORD", ""),
         )
@@ -340,6 +342,54 @@ def create_app(settings: Settings | None = None,
             })
         return page(request, "admin.html", tenants=tenants,
                     temp_password=request.query_params.get("pw", ""))
+
+    @app.get("/admin/audit", response_class=HTMLResponse)
+    def admin_audit(request: Request):
+        user = require_user(request)
+        if user["role"] != "platform":
+            raise HTTPException(403)
+        # 1) the consent authority's hash-chained log (server-side fetch;
+        #    the admin token never reaches the browser)
+        consent_log, consent_err = None, ""
+        if settings.nullaosta_admin_token:
+            try:
+                consent_log = nullaosta_client.fetch_audit(
+                    settings.nullaosta_url, settings.nullaosta_admin_token)
+            except nullaosta_client.ConsentError as exc:
+                consent_err = str(exc)
+        # 2) platform activity, rebuilt from the database
+        events = []
+        for s in store.recent_scans_all(30):
+            c = json.loads(s["counts"]) if s["counts"] else {}
+            tot = sum(c.values()) if c else 0
+            detail = (f"scan {s['target_host']} → {s['status']}"
+                      + (f" ({tot} rilievi)" if s["status"] == "done" else "")
+                      + (f" · {s['error'][:60]}" if s["error"] else ""))
+            events.append({"ts": s["created_at"], "kind": "scansione",
+                           "tenant": s["tenant_name"], "detail": detail})
+        for c in store.recent_consents_all(30):
+            ev = ""
+            if c["artifact"]:
+                try:
+                    ev = (" (via " + json.loads(c["artifact"])
+                          ["authorization"]["evidence"] + ")")
+                except (ValueError, KeyError):
+                    pass
+            detail = f"consenso {c['target_host']} → {c['status']}{ev}"
+            events.append({"ts": c["created_at"], "kind": "consenso",
+                           "tenant": c["tenant_name"], "detail": detail})
+        for u in store.recent_users_all(30):
+            who = u["tenant_name"] or "platform"
+            events.append({"ts": u["created_at"], "kind": "utente",
+                           "tenant": who, "detail": f"{u['email']} ({u['role']})"})
+        for t in store.tenants():
+            events.append({"ts": t["created_at"], "kind": "tenant",
+                           "tenant": t["name"], "detail": "creato"})
+        events.sort(key=lambda e: e["ts"], reverse=True)
+        return page(request, "admin_audit.html", consent_log=consent_log,
+                    consent_err=consent_err,
+                    token_configured=bool(settings.nullaosta_admin_token),
+                    events=events[:60])
 
     @app.post("/admin/tenants")
     def admin_create_tenant(request: Request, name: str = Form(...)):

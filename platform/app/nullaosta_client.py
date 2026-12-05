@@ -61,6 +61,16 @@ def create_request(base_url: str, grantee: str, purpose: str,
     return body
 
 
+def fetch_audit(base_url: str, admin_token: str) -> dict:
+    """The hash-chained consent log of the authority (admin view)."""
+    url = (base_url.rstrip("/") + "/audit?token="
+           + urllib.parse.quote(admin_token))
+    status, body = _http("GET", url)
+    if status != 200 or not isinstance(body, dict):
+        raise ConsentError(f"unexpected audit response ({status})")
+    return body
+
+
 def fetch_artifact(base_url: str, request_id: str,
                    operator_secret: str) -> dict | None:
     """The signed authorization once consented; None until then."""

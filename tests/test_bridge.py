@@ -172,6 +172,13 @@ class BridgeScanFlowTest(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("Studio Fotografico", page.text)
 
+    def test_splash_page(self):
+        r = self.client.get("/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Il consenso come prova", r.text)
+        self.assertIn("Logo Nullaosta", r.text)
+        self.assertIn("nullaosta.pub", r.text)
+
     def test_audit_chain_tamper_detection(self):
         req = request_scan_permission(self.client)
         self._consent_via_dns(req)

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Audit — permesso platform{% endblock %}
+{% block body %}
+<div class="card">
+<h2>Registro di audit</h2>
+<p class="muted">Due fonti: la catena di consensi di nullaosta (hash-chained,
+immutabile) e l'attività del platform (ricostruita dal database).</p>
+
+{% if consent_log %}
+<p>{% if consent_log.chain_ok %}<span class="badge b-ok">✓ catena integra</span>
+{% else %}<span class="badge b-bad">⚠ catena MANOMESSA</span>{% endif %}
+<span class="muted">— {{ consent_log.tail|length }} eventi recenti da nullaosta</span></p>
+<table>
+<tr><th>Quando</th><th>Evento</th><th>Richiesta</th><th>Dettaglio</th><th>Hash</th></tr>
+{% for e in consent_log.tail %}
+<tr>
+  <td class="muted">{{ e.ts[:19].replace('T',' ') }}</td>
+  <td><b>{{ e.event }}</b></td>
+  <td class="muted">{{ e.request_id or '—' }}</td>
+  <td class="muted">{{ e.payload | tojson | truncate(70) }}</td>
+  <td class="muted" style="font-family:monospace">{{ e.hash[:10] }}…</td>
+</tr>
+{% endfor %}
+</table>
+{% elif consent_err %}
+<p><span class="badge b-bad">nullaosta: {{ consent_err | truncate(80) }}</span></p>
+{% elif not token_configured %}
+<p class="muted">Il registro di nullaosta non è collegato: imposta
+<code style="display:inline">NULLAOSTA_ADMIN_TOKEN</code> nel <code style="display:inline">.env</code>
+del platform (è lo stesso ADMIN_TOKEN del <code style="display:inline">service/.env</code>).</p>
+{% endif %}
+</div>
+
+<div class="card">
+<h2>Attività del platform</h2>
+{% if events %}
+<table>
+<tr><th>Quando</th><th>Tipo</th><th>Tenant</th><th>Dettaglio</th></tr>
+{% for e in events %}
+<tr>
+  <td class="muted">{{ e.ts[:19].replace('T',' ') }}</td>
+  <td>{{ e.kind }}</td>
+  <td><b>{{ e.tenant }}</b></td>
+  <td class="muted">{{ e.detail }}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p class="muted">Ancora nessuna attività.</p>
+{% endif %}
+</div>
+<p><a class="btn sec" href="/admin">← Torna ad admin</a></p>
+{% endblock %}

@@ -222,6 +222,27 @@ class Store:
                      " ORDER BY created_at DESC",
                      (tenant_id, target_id)).fetchall()
 
+    # -- cross-tenant views (platform admin only) -----------------------
+    def recent_scans_all(self, limit: int = 30):
+        return self.x(
+            "SELECT s.*, t.name AS tenant_name, g.host AS target_host"
+            " FROM scans s JOIN tenants t ON t.id = s.tenant_id"
+            " JOIN targets g ON g.id = s.target_id"
+            " ORDER BY s.created_at DESC LIMIT ?", (limit,)).fetchall()
+
+    def recent_consents_all(self, limit: int = 30):
+        return self.x(
+            "SELECT c.*, t.name AS tenant_name, g.host AS target_host"
+            " FROM consents c JOIN tenants t ON t.id = c.tenant_id"
+            " JOIN targets g ON g.id = c.target_id"
+            " ORDER BY c.created_at DESC LIMIT ?", (limit,)).fetchall()
+
+    def recent_users_all(self, limit: int = 30):
+        return self.x(
+            "SELECT u.email, u.role, u.created_at, t.name AS tenant_name"
+            " FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id"
+            " ORDER BY u.created_at DESC LIMIT ?", (limit,)).fetchall()
+
     def previous_scan_json(self, tenant_id: str, target_id: str,
                            before_scan_id: str) -> str | None:
         rows = self.x("SELECT id, scan_json FROM scans WHERE tenant_id=? AND"

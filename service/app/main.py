@@ -37,18 +37,17 @@ input[type=email]{width:100%;padding:9px;border:1px solid #c6d0dd;border-radius:
 """
 
 LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="26" '
-        'height="26" role="img" aria-label="Permesso logo" '
+        'height="26" role="img" aria-label="Logo Nullaosta" '
         'style="vertical-align:-5px"><rect width="512" height="512" rx="112" '
-        'fill="#0E1B2C"/><g fill="none" stroke="#F4F7FA" stroke-width="28" '
-        'stroke-linecap="round" stroke-linejoin="round"><path d="M96 176V136Q96 '
-        '96 136 96H176"/><path d="M336 96H376Q416 96 416 136V176"/><path '
-        'd="M416 336V376Q416 416 376 416H336"/><path d="M176 416H136Q96 416 96 '
-        '376V336"/></g><path transform="translate(0 -3)" fill="#2EE6A6" '
-        'd="M222.500 273.600A72 72 0 1 1 289.500 273.600L311 366Q314 380 300 '
-        '380H212Q198 380 201 366Z"/></svg>')
+        'fill="#0E1B2C"/><rect x="68" y="166" width="376" height="180" rx="90" '
+        'fill="none" stroke="#F4F7FA" stroke-width="28"/><circle cx="158" '
+        'cy="256" r="14" fill="#F4F7FA" opacity="0.45"/><circle cx="340" '
+        'cy="256" r="62" fill="#2EE6A6"/><path fill="none" stroke="#0E1B2C" '
+        'stroke-width="22" stroke-linecap="round" stroke-linejoin="round" '
+        'd="M312 258L333 279L370 236"/></svg>')
 
 FAVICON = ('<link rel="icon" href="data:image/svg+xml;base64,'
-           'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJQZXJtZXNzbyBsb2dvIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBFMUIyQyIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0Y0RjdGQSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNOTYgMTc2VjEzNlE5NiA5NiAxMzYgOTZIMTc2Ii8+PHBhdGggZD0iTTMzNiA5NkgzNzZRNDExIDk2IDQxNiAxMzZWMTc2Ii8+PHBhdGggZD0iTTQxNiAzMzZWMzc2UTQxNiA0MTYgMzc2IDQxNkgzMzYiLz48cGF0aCBkPSJNMTc2IDQxNkgxMzZROTYgNDE2IDk2IDM3NlYzMzYiLz48L2c+PHBhdGggdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAtMykiIGZpbGw9IiMyRUU2QTYiIGQ9Ik0yMjIuNTAwIDI3My42MDBBNzIgNzIgMCAxIDEgMjg5LjUwMCAyNzMuNjAwTDMxMSAzNjZRMzE0IDM4MCAzMDAgMzgwSDIxMlExOTggMzgwIDIwMSAzNjZaIi8+PC9zdmc+">')
+           'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJMb2dvIE51bGxhb3N0YSI+CiAgPHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIHJ4PSIxMTIiIGZpbGw9IiMwRTFCMkMiLz4KICA8IS0tIGludGVycnV0b3JlIGRlbCBjb25zZW5zbyAtLT4KICA8cmVjdCB4PSI2OCIgeT0iMTY2IiB3aWR0aD0iMzc2IiBoZWlnaHQ9IjE4MCIgcng9IjkwIiBmaWxsPSJub25lIiBzdHJva2U9IiNGNEY3RkEiIHN0cm9rZS13aWR0aD0iMjgiLz4KICA8IS0tIHRyYWNjZSBkaSAib2ZmIiBhIHNpbmlzdHJhIC0tPgogIDxjaXJjbGUgY3g9IjE1OCIgY3k9IjI1NiIgcj0iMTQiIGZpbGw9IiNGNEY3RkEiIG9wYWNpdHk9IjAuNDUiLz4KICA8IS0tIHBvbWVsbG8gYXR0aXZvIC0tPgogIDxjaXJjbGUgY3g9IjM0MCIgY3k9IjI1NiIgcj0iNjIiIGZpbGw9IiMyRUU2QTYiLz4KICA8IS0tIHNwdW50YSAtLT4KICA8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiMwRTFCMkMiIHN0cm9rZS13aWR0aD0iMjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTMxMiAyNThMMzMzIDI3OUwzNzAgMjM2Ii8+Cjwvc3ZnPg==">')
 
 
 @dataclass
@@ -95,8 +94,8 @@ class ConsentService:
         path = os.path.join(self.settings.data_dir, "nullaosta.seed")
         if os.path.exists(path):
             with open(path, "rb") as fh:
-                seed = fh.read().strip()
-                if len(seed) == 32:
+                seed = fh.read()          # binary: NEVER strip — a seed byte
+                if len(seed) == 32:        # can hold any value incl. whitespace
                     return seed
         seed = ed25519.generate_seed()
         with open(path, "wb") as fh:
@@ -179,6 +178,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return response
 
     # ------------------------------------------------ public endpoints
+    @app.get("/", response_class=HTMLResponse)
+    def home_page():
+        return HTMLResponse(_page_home())
+
     @app.get("/healthz")
     def healthz():
         return {"ok": True, "key_id": svc.key_id}
@@ -313,6 +316,57 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "tail": svc.store.log_tail(50)}
 
     # --------------------------------------------------------- pages
+    def _page_home() -> str:
+        big = LOGO.replace('width="26" height="26"', 'width="64" height="64"')
+        return f"""<html><head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+{FAVICON}
+<style>{PAGE_CSS}
+.hero{{text-align:center;padding:26px 0 8px}}
+.hero h1{{font-size:2rem;margin:14px 0 6px}}
+.hero .tag{{color:#5b6470;font-size:1.05rem;margin:0 0 26px}}
+.grid3{{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}}
+.step{{border:1px solid #d8e0ea;border-radius:10px;padding:14px 16px}}
+.step h2{{margin:0 0 8px;font-size:1rem}}
+.step .n{{display:inline-block;background:#14273d;color:#fff;border-radius:999px;
+width:26px;height:26px;line-height:26px;text-align:center;font-size:.85rem;margin-bottom:8px}}
+.strip{{background:#f1f4f8;border-radius:10px;padding:14px 18px;margin:16px 0}}
+.strip a{{color:#14273d}}
+footer{{margin:34px 0 10px;border-top:1px solid #e4e9f0;padding-top:14px;
+text-align:center;color:#5b6470;font-size:.82rem}}
+</style></head><body>
+<div class='hero'>{big}
+<h1>nullaosta</h1>
+<p class='tag'>Il consenso come prova — l'autorità che certifica chi autorizza cosa.</p>
+</div>
+<div class='grid3'>
+<div class='step'><span class='n'>1</span><h2>Chi chiede</h2>
+<p class='muted'>Un richiedente crea la richiesta di autorizzazione: scopo,
+perimetro, finestra di validità. Un link monouso — e una sfida — partono da qui.</p></div>
+<div class='step'><span class='n'>2</span><h2>Chi concede, prova</h2>
+<p class='muted'>Il consenso si completa con una sfida verificabile: il record
+TXT sul proprio dominio (controllo del dominio) oppure il link ricevuto per
+e-mail (consenso della persona).</p></div>
+<div class='step'><span class='n'>3</span><h2>La prova resta</h2>
+<p class='muted'>L'autorizzazione firmata (Ed25519) è scaricabile e verificabile
+offline da terzi. Ogni evento finisce in un registro a catena di hash che
+rileva qualsiasi modifica retroattiva.</p></div>
+</div>
+<div class='strip'><b>Prima applicazione:</b> <a
+href='https://funkysys-org.github.io/permesso/'>permesso</a>, le scansioni di
+sicurezza autorizzate — ogni report porta la provenienza del consenso
+(«emittente: nullaosta · Ed25519»). Il formato è generale: rilasci
+fotografici, consensi GDPR, autorizzazioni d'accesso.</div>
+<p class='muted'><b>Cosa conserviamo:</b> i metadati della richiesta (scopo,
+target, finestra) e l'email del concedente. Nient'altro — nessun documento,
+nessun contenuto di servizio, nessun dato di scansione passa da qui.</p>
+<p class='muted'><b>Per gli operatori:</b> API minima e documentata
+(<code style='display:inline'>POST /requests</code>, chiave pubblica a
+<code style='display:inline'>/.well-known/nullaosta.pub</code>).</p>
+<footer>nullaosta — parte dell'ecosistema <a
+href='https://funkysys-org.github.io/permesso/'>permesso</a> · funkysys-org</footer>
+</body></html>"""
+
     def _page_gone() -> str:
         return ("<html><head><meta charset='utf-8'>" + FAVICON +
                 f"<style>{PAGE_CSS}</style></head><body><h1>{LOGO} nullaosta</h1>"

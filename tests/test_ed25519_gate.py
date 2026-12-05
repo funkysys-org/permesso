@@ -142,6 +142,43 @@ class Ed25519GateTest(unittest.TestCase):
         self.assertEqual(result["scheme"], "hmac")  # defaulted
         self.assertEqual(result.get("issuer"), None)  # legacy docs carry none
 
+    def test_whitespace_boundary_bytes_never_stripped(self):
+        """Regression: key material is binary — strip() used to eat ~1 key
+        in 20 (any first/last byte in 0x09-0x0D/0x20). Crafted boundaries."""
+        seed = b"\t" + bytes(range(1, 31)) + b"\n"      # boundary bytes both ends
+        pub = ed25519.public_key(seed)
+        self.assertIn(seed[:1], b"\t")                   # sanity: would be stripped
+        self.assertIn(seed[-1:], b"\n")
+        # keypair roundtrip through files
+        kp_path = str(self.tmp / "ws.key")
+        Path(kp_path).write_bytes(seed)
+        Path(kp_path + ".pub").write_bytes(pub)
+        r_seed, r_pub = authz.load_or_create_keypair(kp_path)
+        self.assertEqual((r_seed, r_pub), (seed, pub))
+        # authority pinning with a RAW binary pub file
+        raw_pubfile = self.tmp / "raw.pub"
+        raw_pubfile.write_bytes(pub)
+        kid = authz.authority_add(str(raw_pubfile), trusted_dir=self.trusted_dir)
+        self.assertEqual(kid, ed25519.fingerprint(pub))
+        # a doc signed by this seed verifies after pinning (raw file path)
+        authz.authorize(target="ws.example.com", owner="o@x.it", key=seed,
+                        auth_dir=self.auth_dir, scheme="ed25519", issuer="t")
+        payload = authz.verify(
+            "ws.example.com", self.any_key, self.auth_dir,
+            key_path=str(self.tmp / "missing.key"),
+            trusted_dir=self.trusted_dir)
+        self.assertEqual(payload["key_id"], kid)
+        # hex-text form with trailing newline still accepted
+        hex_pubfile = self.tmp / "hex.pub"
+        hex_pubfile.write_bytes(pub.hex().encode() + b"\n")
+        kid2 = authz.authority_add(str(hex_pubfile), trusted_dir=self.trusted_dir)
+        self.assertEqual(kid2, ed25519.fingerprint(pub))
+        # HMAC key file with boundary bytes loads unchanged
+        hmac_path = str(self.tmp / "hmac.key")
+        key = b" " + bytes(range(2, 32)) + b"\x0b"       # starts 0x20, ends 0x0b
+        Path(hmac_path).write_bytes(key)
+        self.assertEqual(authz.load_or_create_key(hmac_path), key)
+
     def test_detect_scheme(self):
         self.assertEqual(authz.detect_scheme(self.local_key_path), "ed25519")
         self.assertEqual(authz.detect_scheme(str(self.tmp / "missing.key")), "hmac")

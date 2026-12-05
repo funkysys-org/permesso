@@ -50,20 +50,32 @@ class PlatformFlowTest(unittest.TestCase):
         self.app = create_app(Settings(
             base_url="http://platform.test", data_dir=str(self.tmp / "p"),
             nullaosta_url="http://nullaosta.test",
+            nullaosta_admin_token="x",
             admin_email=ADMIN, admin_password="boot-secret",
         ), run_worker=False)
         self.store = self.app.state.store
         self.worker = self.app.state.worker
         self.addCleanup(self.store.close)
         self.client = TestClient(self.app)
-        # ---- demo target server
-        self.port = 8327
+        # ---- demo target server (unique port, wait until it answers)
+        import socket, time, urllib.request
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        self.port = sock.getsockname()[1]
+        sock.close()
         proc = subprocess.Popen(
             ["python3", "examples/local_target.py", "--port", str(self.port)],
             cwd="/workspace/permesso")
         self.addCleanup(proc.terminate)
-        import time
-        time.sleep(0.8)
+        for _ in range(50):
+            try:
+                urllib.request.urlopen(
+                    f"http://127.0.0.1:{self.port}/", timeout=0.5)
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            self.fail("demo server did not come up")
 
     def _route_to_nullaosta(self, method, url, payload=None, timeout=15.0):
         """Translate platform-client calls into TestClient calls."""
@@ -74,6 +86,9 @@ class PlatformFlowTest(unittest.TestCase):
             qs = ""
         if method == "POST" and path == "/requests":
             r = self.n_client.post(path, json=payload)
+        elif method == "GET" and path == "/audit":
+            r = self.n_client.get(path, params=(
+                {"token": qs.split("token=")[1]} if "token=" in qs else {}))
         elif method == "GET" and path.startswith("/requests/") and "/artifact" in path:
             r = self.n_client.get(path, params={"key": qs.split("key=")[1]}
                                   if "key=" in qs else {})
@@ -213,6 +228,32 @@ class PlatformFlowTest(unittest.TestCase):
         self.assertIn("autorizzazione", r.headers["location"])
         # nothing was queued
         self.assertIsNone(self.store.next_queued_scan())
+
+    def test_admin_audit_view_shows_both_sources(self):
+        temp_pw = self._admin_setup()
+        # a tenant flow produces one consent request on the authority side
+        self._login_tenant(temp_pw)
+        c = self.client
+        c.post("/targets", data={"host": "audited.example.com"})
+        tid = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
+        c.post(f"/targets/{tid}/consent/request",
+               data={"grantor_contact": "", "days": 30})
+        # back as platform admin
+        c.post("/logout")
+        c.post("/login", data={"email": ADMIN, "password": "boot-secret"})
+        r = c.get("/admin/audit")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIn("catena integra", r.text)             # nullaosta chain
+        self.assertIn("request_created", r.text)             # its log tail
+        self.assertIn("Attività del platform", r.text)       # platform side
+        self.assertIn("consenso audited.example.com", r.text)
+        self.assertIn("utente", r.text)
+
+    def test_audit_view_forbidden_for_tenant_users(self):
+        temp_pw = self._admin_setup()
+        self._login_tenant(temp_pw)
+        r = self.client.get("/admin/audit")
+        self.assertEqual(r.status_code, 403)
 
     def test_login_throttle_and_bad_credentials(self):
         c = self.client
