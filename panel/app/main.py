@@ -52,6 +52,8 @@ class Settings:
 def create_app(settings: Settings | None = None,
                run_worker: bool = True) -> FastAPI:
     settings = settings or Settings.from_env()
+    import logging
+    logging.basicConfig(level=logging.INFO)   # worker logs visible in docker
     os.makedirs(settings.data_dir, exist_ok=True)
     store = Store(os.path.join(settings.data_dir, "platform.db"))
     throttle = security.LoginThrottle()

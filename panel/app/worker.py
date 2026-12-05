@@ -32,11 +32,16 @@ class Worker:
         self.poll_seconds = poll_seconds
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        import logging
+        self._log = logging.getLogger("permesso.panel.worker")
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._loop, daemon=True,
                                         name="scan-worker")
         self._thread.start()
+        self._log.info("scan worker started (poll=%.1fs, timeout=%ss, "
+                       "issuer=%s)", self.poll_seconds, self.scan_timeout,
+                       "pinned" if self.issuer_pubkey else "NOT-PINNED")
 
     def stop(self) -> None:
         self._stop.set()
@@ -46,17 +51,21 @@ class Worker:
         while not self._stop.is_set():
             try:
                 self._tick()
-            except Exception:                    # noqa: BLE001 — keep the loop alive
-                pass
+            except Exception as exc:                    # noqa: BLE001
+                self._log.exception("worker tick failed: %s", exc)
             time.sleep(self.poll_seconds)
 
     def _tick(self) -> None:
         row = self.store.next_queued_scan()
         if not row:
             return
+        self._log.info("scan %s picked (target row %s)", row["id"],
+                       row["target_id"])
         try:
             self._run(row)
+            self._log.info("scan %s done", row["id"])
         except Exception as exc:                 # noqa: BLE001
+            self._log.exception("scan %s failed", row["id"])
             self.store.fail_scan(row["id"], f"{type(exc).__name__}: {exc}")
 
     # ------------------------------------------------------------------
