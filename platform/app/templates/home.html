@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Target — permesso platform{% endblock %}
+{% block body %}
+<div class="card">
+<h2>I tuoi target</h2>
+{% if targets %}
+<table>
+<tr><th>Host</th><th>Etichetta</th><th>Porte</th><th>Consenso</th><th>Ultima scansione</th><th></th></tr>
+{% for t in targets %}
+<tr>
+  <td><a href="/targets/{{ t.id }}"><b>{{ t.host }}</b></a></td>
+  <td>{{ t.label }}</td>
+  <td>{{ t.ports }}</td>
+  <td>{{ t.consent_badge | safe }}</td>
+  <td class="muted">{{ t.last_scan }}</td>
+  <td><a class="btn sec" href="/targets/{{ t.id }}">Apri</a></td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p class="muted">Nessun target: aggiungi il primo qui sotto.</p>
+{% endif %}
+</div>
+
+<div class="card">
+<h2>Aggiungi target</h2>
+<form method="post" action="/targets">
+  <label>Host (dominio o IP, senza https://)</label>
+  <input name="host" required placeholder="es. client-site.it" style="width:70%">
+  <label>Etichetta</label>
+  <input name="label" placeholder="es. Cliente Rossi — sito vetrina" style="width:70%">
+  <label>Porte (default 80,443)</label>
+  <input name="ports" placeholder="80,443" style="width:30%">
+  <p><button type="submit">Aggiungi</button></p>
+</form>
+</div>
+{% endblock %}

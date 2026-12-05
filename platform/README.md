@@ -1,0 +1,78 @@
+# permesso platform — multitenant scan interface (Phase A)
+
+Il pannello che fa girare **permesso** per tenant pilota (agenzie o
+clienti diretti): login invitato, target, consenso via **nullaosta**,
+scansioni on-demand con il CLI vero, report nel viewer, alert email su
+nuovi rilievi gravi. Niente registrazione pubblica, niente billing
+(fase A). Ogni scansione gira con l'autorizzazione firmata —
+**il platform non può falsificare un consenso più di quanto possa farlo
+permesso**: la chiave privata resta su nullaosta.
+
+```
+tenant ──login──► platform ──richiesta consenso──► nullaosta
+   │                    │                            │ sfida DNS / link email
+   │                    ◄──── artefatto firmato ─────┘
+   │                worker: permesso scan (HOME usa-one-shot:
+   │                       artifact + chiave pubblica pinnata)
+   └── report nel viewer · drift · alert email (nuove C/H)
+```
+
+## Deploy (permesso.funkysys.org, docker + nginx tuo)
+
+```bash
+git clone https://github.com/funkysys-org/permesso.git
+cd permesso/platform
+cp .env.example .env && nano .env   # ADMIN_EMAIL/PASSWORD, SMTP opzionale
+docker compose up -d --build
+curl http://127.0.0.1:8322/healthz  # {"ok":true,"consent_authority":true}
+```
+
+Snippet **nginx** (il compose pubblica solo su `127.0.0.1:8322`):
+
+```nginx
+server {
+    server_name permesso.funkysys.org;
+    listen 80;
+    location / {
+        proxy_pass http://127.0.0.1:8322;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Poi `certbot --nginx -d permesso.funkysys.org`. Il DNS del terzo
+livello deve puntare al VPS prima del deploy.
+
+Il container raggiunge nullaosta via `NULLAOSTA_URL` (URL pubblico:
+passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
+`healthz` dice `consent_authority: true` quando c'è riuscita.
+
+## Primo uso
+
+1. `ADMIN_EMAIL`/`ADMIN_PASSWORD` dal `.env` → login come admin di
+   platform → **/admin**: crea il tenant pilota → invita l'utente
+   (password temporanea mostrata una volta sola).
+2. Login come utente del tenant → aggiungi il target → **Richiedi
+   l'autorizzazione**: il proprietario del sito riceve/il link (via
+   nullaosta: sfida DNS TXT o link email) → **Ricontrolla** → quando ha
+   concesso, **▶ Scansiona ora**.
+3. Il report (brandizzabile in seguito per tenant) è nel viewer;
+   le scansioni successive mostrano il drift, e nuovi CRITICAL/HIGH
+   generano l'email di alert (se SMTP configurato).
+
+## Note di sicurezza oneste (fase A)
+
+- sessioni server-side, cookie httpOnly SameSite=Lax; mutationi solo
+  POST; login throttled per IP; **ogni query è scoped per tenant**
+- password PBKDF2 (300k iterazioni, stdlib)
+- il worker gira `permesso scan` in subprocess con HOME monouso:
+  artifact + trusted key scritti lì, cancellati con la workdir;
+  adapter **passivi** in fase A (nuclei/testssh in seguito);
+  timeout 300s
+- il platform NON implementa crittografia: verifica il gate di
+  permesso con la chiave pinnata, esattamente come farebbe a mano
+- backup di `./data/` (db platform); la chiave di nullaosta resta un
+  problema di nullaosta (`service/`)

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Admin — permesso platform{% endblock %}
+{% block body %}
+<div class="card">
+<h2>Tenant</h2>
+<table>
+<tr><th>Nome</th><th>Creato</th><th>Utenti</th><th>Target</th></tr>
+{% for t in tenants %}
+<tr><td><b>{{ t.name }}</b></td><td class="muted">{{ t.created_at[:10] }}</td>
+<td>{{ t.n_users }}</td><td>{{ t.n_targets }}</td></tr>
+{% endfor %}
+</table>
+<form method="post" action="/admin/tenants">
+  <label>Nuovo tenant (agenzia o cliente pilota)</label>
+  <input name="name" required placeholder="es. Studio Rossi" style="width:50%">
+  <button type="submit">Crea tenant</button>
+</form>
+</div>
+
+<div class="card">
+<h2>Invita un utente</h2>
+<form method="post" action="/admin/users">
+  <label>Tenant</label>
+  <select name="tenant_id" required>
+    {% for t in tenants %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+  </select>
+  <label>Email</label>
+  <input type="email" name="email" required style="width:60%">
+  <label>Ruolo</label>
+  <select name="role"><option value="member">member (usa il tenant)</option>
+  <option value="admin">admin (gestisce il tenant)</option></select>
+  <p><button type="submit">Crea utente</button>
+  <span class="muted">la password temporanea viene mostrata una sola volta</span></p>
+</form>
+{% if temp_password %}
+<div class="flash">Utente creato. Password temporanea (mostrata solo ora):
+<b style="user-select:all">{{ temp_password }}</b></div>
+{% endif %}
+</div>
+{% endblock %}

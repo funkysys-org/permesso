@@ -1,0 +1,11 @@
+services:
+  permesso-platform:
+    build: .
+    container_name: permesso-platform
+    ports:
+      - "127.0.0.1:8322:8322"   # only the host nginx reaches the platform
+    volumes:
+      - ./data:/data             # platform db + scan artifacts (backup this)
+    env_file: .env
+    restart: unless-stopped
+    depends_on: []               # nullaosta is reached over https (nginx)

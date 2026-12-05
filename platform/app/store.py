@@ -1,0 +1,245 @@
+"""SQLite store for the platform: tenants, users, targets, consents, scans.
+
+Multitenant discipline: every query takes the tenant id explicitly —
+cross-tenant reads are a bug, not a misconfiguration.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import secrets
+import sqlite3
+import threading
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS tenants (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    lang TEXT NOT NULL DEFAULT 'it',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT,                -- NULL => platform admin
+    email TEXT NOT NULL UNIQUE,
+    pw_hash TEXT NOT NULL,
+    role TEXT NOT NULL,            -- 'platform' | 'admin' | 'member'
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS targets (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    host TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    ports TEXT NOT NULL DEFAULT '80,443',
+    created_at TEXT NOT NULL,
+    UNIQUE (tenant_id, host)
+);
+CREATE TABLE IF NOT EXISTS consents (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    consent_url TEXT NOT NULL,
+    operator_secret TEXT NOT NULL,
+    txt_name TEXT,
+    txt_value TEXT,
+    status TEXT NOT NULL,          -- 'pending' | 'authorized' | 'failed'
+    artifact TEXT,                 -- the signed .auth.json (stored as text)
+    created_at TEXT NOT NULL,
+    authorized_at TEXT
+);
+CREATE TABLE IF NOT EXISTS scans (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    status TEXT NOT NULL,          -- queued | running | done | failed
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT,
+    counts TEXT,
+    drift TEXT,
+    report TEXT,                   -- report HTML (self-contained)
+    scan_json TEXT,
+    error TEXT
+);
+"""
+
+
+def utcnow() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def new_id() -> str:
+    return secrets.token_hex(6)
+
+
+class Store:
+    def __init__(self, db_path: str):
+        os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
+        self._lock = threading.RLock()
+        self.db = sqlite3.connect(db_path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        with self._lock:
+            self.db.executescript(_SCHEMA)
+            self.db.commit()
+
+    def x(self, sql: str, params=()) -> sqlite3.Cursor:
+        with self._lock:
+            return self.db.execute(sql, params)
+
+    # -- tenants / users ------------------------------------------------
+    def create_tenant(self, name: str, lang: str = "it") -> str:
+        tid = new_id()
+        self.x("INSERT INTO tenants (id,name,lang,created_at) VALUES (?,?,?,?)",
+               (tid, name, lang, utcnow()))
+        return tid
+
+    def tenant(self, tid: str):
+        return self.x("SELECT * FROM tenants WHERE id=?", (tid,)).fetchone()
+
+    def tenants(self):
+        return self.x("SELECT * FROM tenants ORDER BY created_at").fetchall()
+
+    def create_user(self, email: str, pw_hash: str, role: str,
+                    tenant_id: str | None) -> str:
+        uid = new_id()
+        self.x("INSERT INTO users (id,tenant_id,email,pw_hash,role,created_at)"
+               " VALUES (?,?,?,?,?,?)",
+               (uid, tenant_id, email.strip().lower(), pw_hash, role, utcnow()))
+        return uid
+
+    def user_by_email(self, email: str):
+        return self.x("SELECT * FROM users WHERE email=?",
+                      (email.strip().lower(),)).fetchone()
+
+    def user(self, uid: str):
+        return self.x("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+
+    def users_of_tenant(self, tenant_id: str):
+        return self.x("SELECT * FROM users WHERE tenant_id=? ORDER BY created_at",
+                      (tenant_id,)).fetchall()
+
+    # -- sessions -------------------------------------------------------
+    def create_session(self, user_id: str, days: int = 7) -> str:
+        token = secrets.token_urlsafe(32)
+        th = __import__("hashlib").sha256(token.encode()).hexdigest()
+        exp = (dt.datetime.now(dt.timezone.utc)
+               + dt.timedelta(days=days)).isoformat(timespec="seconds")
+        self.x("INSERT INTO sessions (token_hash,user_id,created_at,expires_at)"
+               " VALUES (?,?,?,?)", (th, user_id, utcnow(), exp))
+        return token
+
+    def user_for_session(self, token: str):
+        th = __import__("hashlib").sha256(token.encode()).hexdigest()
+        row = self.x("SELECT * FROM sessions WHERE token_hash=?", (th,)).fetchone()
+        if not row:
+            return None
+        if dt.datetime.now(dt.timezone.utc) > dt.datetime.fromisoformat(row["expires_at"]):
+            self.x("DELETE FROM sessions WHERE token_hash=?", (th,))
+            return None
+        return self.user(row["user_id"])
+
+    def drop_session(self, token: str) -> None:
+        th = __import__("hashlib").sha256(token.encode()).hexdigest()
+        self.x("DELETE FROM sessions WHERE token_hash=?", (th,))
+
+    # -- targets --------------------------------------------------------
+    def create_target(self, tenant_id: str, host: str, label: str,
+                      ports: str) -> str:
+        tid = new_id()
+        self.x("INSERT INTO targets (id,tenant_id,host,label,ports,created_at)"
+               " VALUES (?,?,?,?,?,?)",
+               (tid, tenant_id, host.strip().lower(), label, ports, utcnow()))
+        return tid
+
+    def targets(self, tenant_id: str):
+        return self.x("SELECT * FROM targets WHERE tenant_id=? ORDER BY created_at",
+                      (tenant_id,)).fetchall()
+
+    def target(self, tenant_id: str, target_id: str):
+        return self.x("SELECT * FROM targets WHERE tenant_id=? AND id=?",
+                      (tenant_id, target_id)).fetchone()
+
+    # -- consents -------------------------------------------------------
+    def create_consent(self, tenant_id: str, target_id: str, request_id: str,
+                       consent_url: str, operator_secret: str,
+                       txt_name: str | None, txt_value: str | None) -> str:
+        cid = new_id()
+        self.x("INSERT INTO consents (id,tenant_id,target_id,request_id,"
+               " consent_url,operator_secret,txt_name,txt_value,status,"
+               " created_at) VALUES (?,?,?,?,?,?,?,?, 'pending',?)",
+               (cid, tenant_id, target_id, request_id, consent_url,
+                operator_secret, txt_name, txt_value, utcnow()))
+        return cid
+
+    def consent_for_target(self, tenant_id: str, target_id: str):
+        return self.x(
+            "SELECT * FROM consents WHERE tenant_id=? AND target_id=? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (tenant_id, target_id)).fetchone()
+
+    def mark_consent_authorized(self, tenant_id: str, consent_id: str,
+                                artifact: str) -> None:
+        self.x("UPDATE consents SET status='authorized', artifact=?,"
+               " authorized_at=? WHERE tenant_id=? AND id=?",
+               (artifact, utcnow(), tenant_id, consent_id))
+
+    def mark_consent_failed(self, tenant_id: str, consent_id: str) -> None:
+        self.x("UPDATE consents SET status='failed' WHERE tenant_id=? AND id=?",
+               (tenant_id, consent_id))
+
+    # -- scans ----------------------------------------------------------
+    def create_scan(self, tenant_id: str, target_id: str) -> str:
+        sid = new_id()
+        self.x("INSERT INTO scans (id,tenant_id,target_id,status,created_at)"
+               " VALUES (?,?,?, 'queued',?)",
+               (sid, tenant_id, target_id, utcnow()))
+        return sid
+
+    def next_queued_scan(self):
+        with self._lock:
+            row = self.x("SELECT * FROM scans WHERE status='queued'"
+                         " ORDER BY created_at LIMIT 1").fetchone()
+            if row:
+                self.x("UPDATE scans SET status='running', started_at=?"
+                       " WHERE id=?", (utcnow(), row["id"]))
+            return row
+
+    def scan(self, tenant_id: str, scan_id: str):
+        return self.x("SELECT * FROM scans WHERE tenant_id=? AND id=?",
+                      (tenant_id, scan_id)).fetchone()
+
+    def scans_of_target(self, tenant_id: str, target_id: str):
+        return self.x("SELECT * FROM scans WHERE tenant_id=? AND target_id=?"
+                     " ORDER BY created_at DESC",
+                     (tenant_id, target_id)).fetchall()
+
+    def previous_scan_json(self, tenant_id: str, target_id: str,
+                           before_scan_id: str) -> str | None:
+        rows = self.x("SELECT id, scan_json FROM scans WHERE tenant_id=? AND"
+                      " target_id=? AND status='done' AND scan_json IS NOT NULL"
+                      " AND id != ? ORDER BY created_at DESC",
+                      (tenant_id, target_id, before_scan_id)).fetchall()
+        return rows[0]["scan_json"] if rows else None
+
+    def finish_scan(self, scan_id: str, counts: dict, drift: dict | None,
+                    report: str, scan_json: str) -> None:
+        self.x("UPDATE scans SET status='done', finished_at=?, counts=?,"
+               " drift=?, report=?, scan_json=? WHERE id=?",
+               (utcnow(), json.dumps(counts), json.dumps(drift),
+                report, scan_json, scan_id))
+
+    def fail_scan(self, scan_id: str, error: str) -> None:
+        self.x("UPDATE scans SET status='failed', finished_at=?, error=?"
+               " WHERE id=?", (utcnow(), error[:500], scan_id))
+
+    def close(self):
+        self.db.close()

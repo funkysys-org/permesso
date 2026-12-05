@@ -1,0 +1,26 @@
+# permesso deployment stack: consent authority + multitenant platform.
+# Run from the repo root:  docker compose up -d --build
+# (standalone per-service compose files remain in service/ and platform/
+#  for isolated development; this one is the production stack.)
+services:
+  nullaosta:
+    build: ./service
+    container_name: nullaosta
+    ports:
+      - "127.0.0.1:8321:8321"   # host nginx proxies nullaosta.funkysys.org here
+    volumes:
+      - ./service/data:/data    # same path as the standalone deploy: seed/db preserved
+    env_file: ./service/.env
+    restart: unless-stopped
+
+  permesso-platform:
+    build: ./platform
+    container_name: permesso-platform
+    ports:
+      - "127.0.0.1:8322:8322"   # host nginx proxies permesso.funkysys.org here
+    volumes:
+      - ./platform/data:/data
+    env_file: ./platform/.env
+    restart: unless-stopped
+    depends_on:
+      - nullaosta              # platform re-fetches the issuer key lazily anyway

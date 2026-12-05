@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ target.host }} — permesso platform{% endblock %}
+{% block body %}
+<div class="card">
+<h2>{{ target.host }} <span class="muted">({{ target.label }})</span></h2>
+<p class="muted">Porte: {{ target.ports }} — aggiunto il {{ target.created_at[:10] }}</p>
+
+{% if consent and consent.status == 'authorized' %}
+<p><span class="badge b-ok">✓ autorizzato via nullaosta</span>
+   <span class="muted">emesso il {{ (consent.authorized_at or '')[:10] }} · scadenza {{ consent.expires_at or '—' }}</span></p>
+{% elif consent and consent.status == 'pending' %}
+<p><span class="badge b-wait">consenso in attesa</span></p>
+{% else %}
+<p><span class="badge b-bad">nessuna autorizzazione</span>
+   <span class="muted">— senza consenso firmato la scansione non parte.</span></p>
+{% endif %}
+</div>
+
+{% if consent and consent.status == 'pending' %}
+<div class="card">
+<h2>Ottenere il consenso</h2>
+<p class="muted">Condividi questo link monouso con il proprietario del sito:</p>
+<p><code>{{ consent.consent_url }}</code></p>
+{% if consent.txt_name %}
+<p class="muted">…oppure digli di pubblicare questo record TXT su <b>{{ target.host }}</b> e cliccare «verifica» nella pagina del consenso:</p>
+<p><code>{{ consent.txt_name }} TXT "{{ consent.txt_value }}"</code></p>
+{% endif %}
+<form method="post" action="/targets/{{ target.id }}/consent/check">
+  <button type="submit" class="sec">Ricontrolla ora</button>
+</form>
+</div>
+{% elif not consent or consent.status == 'failed' %}
+<div class="card">
+<h2>Richiedi l'autorizzazione (nullaosta)</h2>
+<form method="post" action="/targets/{{ target.id }}/consent/request">
+  <label>Email del proprietario (opzionale — riceverà il link se SMTP è attivo)</label>
+  <input type="email" name="grantor_contact" placeholder="owner@client-site.it" style="width:70%">
+  <label>Validità del consenso (giorni)</label>
+  <input type="number" name="days" value="90" min="1" max="365" style="width:20%">
+  <p><button type="submit">Richiedi consenso</button></p>
+</form>
+</div>
+{% endif %}
+
+<div class="card">
+<h2>Scansioni</h2>
+{% if scans %}
+<table>
+<tr><th>Data</th><th>Stato</th><th>Rilievi</th><th>Drift</th><th></th></tr>
+{% for s in scans %}
+<tr>
+  <td class="muted">{{ s.created_at[:16].replace('T',' ') }}</td>
+  <td>{{ s.status_badge | safe }}</td>
+  <td class="counts">{{ s.counts_html | safe }}</td>
+  <td class="muted">{{ s.drift_html }}</td>
+  <td>{% if s.status == 'done' %}<a class="btn sec" href="/scans/{{ s.id }}">Apri</a>{% endif %}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p class="muted">Nessuna scansione ancora.</p>
+{% endif %}
+{% if consent and consent.status == 'authorized' %}
+<form method="post" action="/targets/{{ target.id }}/scan">
+  <p><button type="submit">▶ Scansiona ora</button>
+  <span class="muted">scannerà {{ target.host }} con l'autorizzazione firmata</span></p>
+</form>
+{% endif %}
+</div>
+{% endblock %}

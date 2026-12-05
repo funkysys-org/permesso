@@ -1,0 +1,378 @@
+"""permesso platform — multitenant scan interface (Phase A: invited pilots).
+
+No public signup, no billing: tenants and users are created by the
+platform admin. Scans run through the real permesso CLI with the
+consent-authority artifacts — the platform orchestrates, the gate decides.
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass
+
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
+from . import nullaosta_client
+from . import security
+from .store import Store, new_id
+from .worker import Worker
+
+_TEMPLATES = Jinja2Templates(
+    directory=os.path.join(os.path.dirname(__file__), "templates"))
+
+SEV_COLORS = {"CRITICAL": "#a4080e", "HIGH": "#d13b10", "MEDIUM": "#b8860b",
+              "LOW": "#3a7a2a", "INFO": "#5b6470"}
+
+
+@dataclass
+class Settings:
+    base_url: str = "http://localhost:8322"
+    data_dir: str = "/data"
+    nullaosta_url: str = "http://localhost:8321"
+    admin_email: str = ""
+    admin_password: str = ""
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls(
+            base_url=os.environ.get("BASE_URL", "http://localhost:8322"),
+            data_dir=os.environ.get("DATA_DIR", "/data"),
+            nullaosta_url=os.environ.get("NULLAOSTA_URL",
+                                         "http://localhost:8321"),
+            admin_email=os.environ.get("ADMIN_EMAIL", ""),
+            admin_password=os.environ.get("ADMIN_PASSWORD", ""),
+        )
+
+
+def create_app(settings: Settings | None = None,
+               run_worker: bool = True) -> FastAPI:
+    settings = settings or Settings.from_env()
+    os.makedirs(settings.data_dir, exist_ok=True)
+    store = Store(os.path.join(settings.data_dir, "platform.db"))
+    throttle = security.LoginThrottle()
+
+    app = FastAPI(title="permesso platform", docs_url=None, redoc_url=None)
+
+    # ---- issuer pubkey (boot fetch, retried lazily when the consent
+    # authority wasn't up yet — docker compose startup ordering)
+    state = {"pubkey": None, "error": ""}
+
+    def issuer_pubkey() -> bytes | None:
+        if state["pubkey"] is None:
+            try:
+                state["pubkey"] = nullaosta_client.fetch_public_key(
+                    settings.nullaosta_url)
+                worker.issuer_pubkey = state["pubkey"]
+                state["error"] = ""
+            except nullaosta_client.ConsentError as exc:
+                state["error"] = str(exc)
+        return state["pubkey"]
+
+    worker = Worker(store, b"", settings.base_url)
+    if run_worker:
+        worker.start()
+    issuer_pubkey()  # best-effort at boot; retried on consent requests
+    app.state.store = store
+    app.state.worker = worker
+    app.state.settings = settings
+
+    # ---- bootstrap platform admin (invited-only model: no signup route)
+    if settings.admin_email and not store.user_by_email(settings.admin_email):
+        store.create_user(settings.admin_email,
+                          security.hash_password(settings.admin_password),
+                          role="platform", tenant_id=None)
+
+    # ---- helpers -------------------------------------------------------
+    def ctx(request: Request, **extra):
+        user = None
+        token = request.cookies.get("pp_session")
+        if token:
+            user = store.user_for_session(token)
+        tenant = store.tenant(user["tenant_id"]) if user and user["tenant_id"] else None
+        return {"request": request, "user": user, "tenant": tenant or {"name": ""},
+                "flash": request.query_params.get("m", ""), **extra}
+
+    def require_user(request: Request):
+        token = request.cookies.get("pp_session")
+        user = store.user_for_session(token) if token else None
+        if not user:
+            raise HTTPException(302, headers={"Location": "/login"})
+        return user
+
+    def require_tenant_user(request: Request):
+        user = require_user(request)
+        if not user["tenant_id"]:
+            raise HTTPException(403, "platform admins use /admin")
+        return user
+
+    def page(request, template: str, status: int = 200, **extra):
+        return _TEMPLATES.TemplateResponse(
+            request, template, ctx(request, **extra), status_code=status)
+
+    # ---- auth ----------------------------------------------------------
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True,
+                "consent_authority": bool(issuer_pubkey())}
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_form(request: Request):
+        return page(request, "login.html")
+
+    @app.post("/login")
+    def login(request: Request, email: str = Form(...),
+              password: str = Form(...)):
+        ip = request.client.host if request.client else "?"
+        if throttle.blocked(ip):
+            return RedirectResponse("/login?m=Troppi+tentativi,+riprova+pi%C3%B9+tardi",
+                                    status_code=303)
+        user = store.user_by_email(email)
+        if not user or not security.verify_password(password, user["pw_hash"]):
+            throttle.record_failure(ip)
+            return RedirectResponse("/login?m=Credenziali+non+valide",
+                                    status_code=303)
+        throttle.reset(ip)
+        token = store.create_session(user["id"])
+        dest = "/admin" if user["role"] == "platform" and not user["tenant_id"] else "/"
+        resp = RedirectResponse(dest, status_code=303)
+        resp.set_cookie("pp_session", token, httponly=True, samesite="lax")
+        return resp
+
+    @app.post("/logout")
+    def logout(request: Request):
+        token = request.cookies.get("pp_session")
+        if token:
+            store.drop_session(token)
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie("pp_session")
+        return resp
+
+    # ---- home ----------------------------------------------------------
+    @app.get("/", response_class=HTMLResponse)
+    def home(request: Request):
+        user = require_user(request)
+        if user["role"] == "platform" and not user["tenant_id"]:
+            return RedirectResponse("/admin", status_code=303)
+        require_tenant_user(request)
+        rows = []
+        for t in store.targets(user["tenant_id"]):
+            consent = store.consent_for_target(user["tenant_id"], t["id"])
+            scans = store.scans_of_target(user["tenant_id"], t["id"])
+            last = scans[0] if scans else None
+            if consent and consent["status"] == "authorized":
+                badge = '<span class="badge b-ok">✓ autorizzato</span>'
+            elif consent and consent["status"] == "pending":
+                badge = '<span class="badge b-wait">in attesa</span>'
+            else:
+                badge = '<span class="badge b-bad">da richiedere</span>'
+            rows.append({"id": t["id"], "host": t["host"], "label": t["label"],
+                         "ports": t["ports"], "consent_badge": badge,
+                         "last_scan": (last["created_at"][:16].replace("T", " ")
+                                       if last else "—")})
+        return page(request, "home.html", targets=rows)
+
+    @app.post("/targets")
+    def create_target(request: Request, host: str = Form(...),
+                      label: str = Form(""), ports: str = Form("80,443")):
+        user = require_tenant_user(request)
+        host = host.strip().lower().rstrip("/")
+        if "://" in host:
+            host = host.split("://", 1)[1]
+        try:
+            store.create_target(user["tenant_id"], host, label.strip(),
+                                 ports.strip() or "80,443")
+        except Exception:
+            return RedirectResponse("/?m=Target+gi%C3%A0+presente", status_code=303)
+        return RedirectResponse("/?m=Target+aggiunto", status_code=303)
+
+    # ---- target detail / consent / scan -------------------------------
+    @app.get("/targets/{tid}", response_class=HTMLResponse)
+    def target_page(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        consent = store.consent_for_target(user["tenant_id"], tid)
+        expires = None
+        if consent and consent["artifact"]:
+            try:
+                doc = json.loads(consent["artifact"])
+                expires = doc["authorization"].get("expires_at", "")[:10]
+            except (ValueError, KeyError):
+                pass
+        scans = []
+        for s in store.scans_of_target(user["tenant_id"], tid):
+            counts_html = ""
+            if s["counts"]:
+                c = json.loads(s["counts"])
+                order = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
+                counts_html = "".join(
+                    f'<span style="color:{SEV_COLORS[k]}">{k[0]}:{c.get(k, 0)}</span>'
+                    for k in order if c.get(k))
+            status_badge = {
+                "done": '<span class="badge b-ok">completata</span>',
+                "queued": '<span class="badge b-wait">in coda</span>',
+                "running": '<span class="badge b-wait">in corso</span>',
+                "failed": '<span class="badge b-bad">fallita</span>',
+            }.get(s["status"], f'<span class="badge b-mut">{s["status"]}</span>')
+            drift_html = ""
+            if s["drift"]:
+                d = json.loads(s["drift"])
+                drift_html = f"+{d['added']} / -{d['resolved']}"
+            scans.append({"id": s["id"], "created_at": s["created_at"],
+                          "status": s["status"], "status_badge": status_badge,
+                          "counts_html": counts_html, "drift_html": drift_html})
+        return page(request, "target.html", target=target, consent=consent,
+                    consent_expires=expires, scans=scans)
+
+    @app.post("/targets/{tid}/consent/request")
+    def consent_request(request: Request, tid: str,
+                        grantor_contact: str = Form(""),
+                        days: int = Form(90)):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        if not issuer_pubkey():
+            return RedirectResponse(
+                f"/targets/{tid}?m=Servizio+di+consenso+non+raggiungibile",
+                status_code=303)
+        try:
+            req = nullaosta_client.create_request(
+                settings.nullaosta_url,
+                grantee=f"{store.tenant(user['tenant_id'])['name']} — permesso platform",
+                purpose=f"Scansione di sicurezza autorizzata del sito {target['host']}",
+                subject={"app": "permesso-scan", "target": target["host"],
+                         "scope": "host"},
+                days=max(1, min(days, 365)),
+                grantor_contact=(grantor_contact.strip() or None))
+        except nullaosta_client.ConsentError as exc:
+            return RedirectResponse(
+                f"/targets/{tid}?m={str(exc)[:120]}", status_code=303)
+        store.create_consent(user["tenant_id"], tid, req["request_id"],
+                             req["consent_url"], req["operator_secret"],
+                             req.get("txt_name"), req.get("txt_value"))
+        return RedirectResponse(
+            f"/targets/{tid}?m=Richiesta+inviata:+condividi+il+link+col+proprietario",
+            status_code=303)
+
+    @app.post("/targets/{tid}/consent/check")
+    def consent_check(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        consent = store.consent_for_target(user["tenant_id"], tid)
+        if not consent or consent["status"] != "pending":
+            return RedirectResponse(f"/targets/{tid}", status_code=303)
+        try:
+            artifact = nullaosta_client.fetch_artifact(
+                settings.nullaosta_url, consent["request_id"],
+                consent["operator_secret"])
+        except nullaosta_client.ConsentError as exc:
+            return RedirectResponse(f"/targets/{tid}?m={str(exc)[:120]}",
+                                    status_code=303)
+        if artifact is None:
+            return RedirectResponse(
+                f"/targets/{tid}?m=Consenso+non+ancora+concesso", status_code=303)
+        store.mark_consent_authorized(user["tenant_id"], consent["id"],
+                                      json.dumps(artifact))
+        return RedirectResponse(
+            f"/targets/{tid}?m=Autorizzazione+firmata+ricevuta+%E2%9C%93",
+            status_code=303)
+
+    @app.post("/targets/{tid}/scan")
+    def queue_scan(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        consent = store.consent_for_target(user["tenant_id"], tid)
+        if not consent or consent["status"] != "authorized":
+            return RedirectResponse(
+                f"/targets/{tid}?m=Serve+prima+un'+autorizzazione+valida",
+                status_code=303)
+        sid = store.create_scan(user["tenant_id"], tid)
+        return RedirectResponse(f"/scans/{sid}", status_code=303)
+
+    @app.get("/scans/{sid}", response_class=HTMLResponse)
+    def scan_page(request: Request, sid: str):
+        user = require_tenant_user(request)
+        scan = store.scan(user["tenant_id"], sid)
+        if not scan:
+            raise HTTPException(404)
+        target = store.target(user["tenant_id"], scan["target_id"])
+        counts_items = []
+        if scan["counts"]:
+            c = json.loads(scan["counts"])
+            for k in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"):
+                if c.get(k) is not None:
+                    counts_items.append((k, c.get(k, 0)))
+        return page(request, "scan.html", scan=scan, target=target,
+                    counts_items=counts_items,
+                    drift=(json.loads(scan["drift"]) if scan["drift"] else None),
+                    colors=SEV_COLORS)
+
+    @app.get("/scans/{sid}/report")
+    def scan_report(request: Request, sid: str):
+        user = require_tenant_user(request)
+        scan = store.scan(user["tenant_id"], sid)
+        if not scan or not scan["report"]:
+            raise HTTPException(404)
+        return HTMLResponse(scan["report"])
+
+    # ---- platform admin ------------------------------------------------
+    @app.get("/admin", response_class=HTMLResponse)
+    def admin_page(request: Request):
+        user = require_user(request)
+        if user["role"] != "platform":
+            raise HTTPException(403)
+        tenants = []
+        for t in store.tenants():
+            tenants.append({
+                "id": t["id"], "name": t["name"],
+                "created_at": t["created_at"],
+                "n_users": len(store.users_of_tenant(t["id"])),
+                "n_targets": len(store.targets(t["id"])),
+            })
+        return page(request, "admin.html", tenants=tenants,
+                    temp_password=request.query_params.get("pw", ""))
+
+    @app.post("/admin/tenants")
+    def admin_create_tenant(request: Request, name: str = Form(...)):
+        user = require_user(request)
+        if user["role"] != "platform":
+            raise HTTPException(403)
+        store.create_tenant(name.strip())
+        return RedirectResponse("/admin?m=Tenant+creato", status_code=303)
+
+    @app.post("/admin/users")
+    def admin_create_user(request: Request, tenant_id: str = Form(...),
+                          email: str = Form(...), role: str = Form("member")):
+        user = require_user(request)
+        if user["role"] != "platform":
+            raise HTTPException(403)
+        if store.user_by_email(email):
+            return RedirectResponse("/admin?m=Email+gi%C3%A0+presente",
+                                    status_code=303)
+        role = role if role in ("member", "admin") else "member"
+        pw = security.temp_password()
+        store.create_user(email, security.hash_password(pw), role, tenant_id)
+        import urllib.parse
+        return RedirectResponse(
+            "/admin?pw=" + urllib.parse.quote(pw) + "&m=Utente+creato",
+            status_code=303)
+
+    if state["error"]:
+        import logging
+        logging.getLogger("permesso.platform").warning(
+            "consent authority not reachable at boot: %s "
+            "(will retry on the first consent request)", state["error"])
+
+    return app
+
+
+app = create_app()

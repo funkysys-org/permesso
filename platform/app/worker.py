@@ -1,0 +1,133 @@
+"""Scan worker: runs queued scans with the real permesso CLI.
+
+Isolation model (Phase A): each scan gets a throwaway HOME — the signed
+authorization is written to <home>/.permesso/authorizations/<target>.auth.json
+and the issuer's pinned public key to <home>/.permesso/trusted-authorities/
+— then `permesso scan` runs as a subprocess with that HOME. permesso's own
+gate does the verification; the platform never implements crypto itself.
+The subprocess runs with a hard timeout, passive adapters only (Phase A).
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import subprocess
+import tempfile
+import threading
+
+from permesso import ed25519
+from permesso import history
+
+from . import mailer
+
+
+class Worker:
+    def __init__(self, store, issuer_pubkey: bytes, base_url: str,
+                 scan_timeout: int = 300, poll_seconds: float = 2.0):
+        self.store = store
+        self.issuer_pubkey = issuer_pubkey
+        self.base_url = base_url.rstrip("/")
+        self.scan_timeout = scan_timeout
+        self.poll_seconds = poll_seconds
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._loop, daemon=True,
+                                        name="scan-worker")
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        import time
+        while not self._stop.is_set():
+            try:
+                self._tick()
+            except Exception:                    # noqa: BLE001 — keep the loop alive
+                pass
+            time.sleep(self.poll_seconds)
+
+    def _tick(self) -> None:
+        row = self.store.next_queued_scan()
+        if not row:
+            return
+        try:
+            self._run(row)
+        except Exception as exc:                 # noqa: BLE001
+            self.store.fail_scan(row["id"], f"{type(exc).__name__}: {exc}")
+
+    # ------------------------------------------------------------------
+    def _run(self, scan_row) -> None:
+        tenant = self.store.tenant(scan_row["tenant_id"])
+        target = self.store.target(scan_row["tenant_id"], scan_row["target_id"])
+        consent = self.store.consent_for_target(scan_row["tenant_id"],
+                                                scan_row["target_id"])
+        if not (tenant and target and consent and consent["status"] == "authorized"):
+            self.store.fail_scan(scan_row["id"],
+                                 "target has no valid authorization")
+            return
+        counts, drift, report_html, scan_json = self._scan(
+            scan_row, tenant, target, consent)
+        self.store.finish_scan(scan_row["id"], counts, drift,
+                               report_html, json.dumps(scan_json))
+        self._maybe_alert(tenant, target, scan_row, drift)
+
+    def _scan(self, scan_row, tenant, target, consent):
+        workdir = tempfile.mkdtemp(prefix=f"scan-{scan_row['id']}-")
+        home = pathlib.Path(workdir) / "home"
+        auth_dir = home / ".permesso" / "authorizations"
+        trust_dir = home / ".permesso" / "trusted-authorities"
+        auth_dir.mkdir(parents=True)
+        trust_dir.mkdir(parents=True)
+        (auth_dir / f"{target['host']}.auth.json").write_text(consent["artifact"])
+        kid = ed25519.fingerprint(self.issuer_pubkey)
+        (trust_dir / f"{kid}.pub").write_bytes(self.issuer_pubkey)
+        out_html = pathlib.Path(workdir) / "report.html"
+        out_json = pathlib.Path(workdir) / "scan.json"
+        cmd = [
+            "permesso", "scan",
+            "--target", target["host"],
+            "--ports", target["ports"] or "80,443",
+            "--adapters", "passive",
+            "--plain-language",
+            "--lang", tenant["lang"] or "it",
+            "--out", str(out_html),
+            "--json", str(out_json),
+        ]
+        env = dict(os.environ, HOME=str(home))
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=self.scan_timeout, env=env,
+                              cwd=workdir)
+        if proc.returncode not in (0, 10):
+            raise RuntimeError(f"permesso exit {proc.returncode}: "
+                                f"{(proc.stderr or proc.stdout)[-300:]}")
+        scan_doc = json.loads(out_json.read_text())
+        counts = scan_doc.get("counts", {})
+        prev_json = self.store.previous_scan_json(
+            scan_row["tenant_id"], scan_row["target_id"], scan_row["id"])
+        drift = None
+        if prev_json:
+            d = history.diff(json.loads(prev_json), scan_doc)
+            drift = {
+                "added": len(d["added"]), "resolved": len(d["resolved"]),
+                "kept": d["kept"],
+                "new_critical": sum(1 for f in d["added"]
+                                    if f.get("severity") == "CRITICAL"),
+                "new_high": sum(1 for f in d["added"]
+                                if f.get("severity") == "HIGH"),
+            }
+        return counts, drift, out_html.read_text(), scan_doc
+
+    def _maybe_alert(self, tenant, target, scan_row, drift) -> None:
+        if not drift:
+            return
+        if not (drift.get("new_critical") or drift.get("new_high")):
+            return
+        url = f"{self.base_url}/scans/{scan_row['id']}"
+        for user in self.store.users_of_tenant(tenant["id"]):
+            mailer.send_alert(user["email"], tenant["name"], target["host"],
+                              url, drift.get("new_critical", 0),
+                              drift.get("new_high", 0))
