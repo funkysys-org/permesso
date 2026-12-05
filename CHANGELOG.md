@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.1 — 2026-12-05
+
+- **Fixed: binary key material was being `strip()`ed on load — silent
+  corruption of ~1 key in 20.** Any first/last byte of a key file holding
+  a whitespace value (0x09–0x0D, 0x20 — perfectly valid key bytes) was
+  removed on read, in: the HMAC key file, the Ed25519 seed/public-key
+  files, the pinned authority keys, and the issuer seed of the nullaosta
+  service. Symptoms: an apparently random "Authorization signature
+  mismatch" after a restart, or a consent service whose key id changed
+  between restarts. Found by a flaky test, root-caused empirically, and
+  pinned by a deterministic regression test with crafted boundary bytes.
+  If your key was among the unlucky ~5% (or you saw a signature mismatch
+  after upgrading across restarts), re-run `permesso keygen` (and
+  `authorize`); all other keys keep verifying untouched.
+
 ## 0.6.0 — 2026-12-04
 
 - **Ed25519 authorization gate (Phase 1 of the consent-authority upgrade,
