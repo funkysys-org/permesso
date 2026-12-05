@@ -282,6 +282,30 @@ class PlatformFlowTest(unittest.TestCase):
                          "the write must be COMMITTED, not just visible "
                          "to the store's own connection")
 
+    def test_invalid_ports_rejected_by_form_validation(self):
+        """Regression: '80.443' (dot instead of comma) used to be stored
+        as-is and crash every scan with int('80.443') at permesso exit 2."""
+        temp_pw = self._admin_setup()
+        self._login_tenant(temp_pw)
+        c = self.client
+        r = c.post("/targets", data={"host": "dotports.example.com",
+                                      "ports": "80.443"},
+                    follow_redirects=False)
+        self.assertIn("Porte+non+valide", r.headers["location"])
+        # nothing was stored
+        rows = [t for t in self.store.targets(
+            self.store.tenants()[0]["id"]) if t["host"] == "dotports.example.com"]
+        self.assertEqual(rows, [])
+        # valid forms normalize correctly
+        c.post("/targets", data={"host": "okports.example.com",
+                                 "ports": "443"})
+        c.post("/targets", data={"host": "spaceports.example.com",
+                                 "ports": "80, 443"})
+        tid = self.store.tenants()[0]["id"]
+        got = {t["host"]: t["ports"] for t in self.store.targets(tid)}
+        self.assertEqual(got.get("okports.example.com"), "443")
+        self.assertEqual(got.get("spaceports.example.com"), "80,443")
+
     def test_login_throttle_and_bad_credentials(self):
         c = self.client
         for _ in range(5):

@@ -49,6 +49,20 @@ class Settings:
         )
 
 
+def _validate_ports(ports: str) -> str | None:
+    """Normalized 'a,b,c' (or the default); None when invalid."""
+    cleaned = (ports or "").strip().replace(" ", "")
+    if not cleaned:
+        return "80,443"
+    try:
+        nums = [int(p) for p in cleaned.split(",")]
+    except ValueError:
+        return None
+    if not nums or any(n < 1 or n > 65535 for n in nums):
+        return None
+    return ",".join(str(n) for n in nums)
+
+
 def create_app(settings: Settings | None = None,
                run_worker: bool = True) -> FastAPI:
     settings = settings or Settings.from_env()
@@ -185,9 +199,14 @@ def create_app(settings: Settings | None = None,
         host = host.strip().lower().rstrip("/")
         if "://" in host:
             host = host.split("://", 1)[1]
+        ports_ok = _validate_ports(ports)
+        if ports_ok is None:
+            return RedirectResponse(
+                "/?m=Porte+non+valide:+numeri+separati+da+virgola+"
+                "(es.+80,443)", status_code=303)
         try:
             store.create_target(user["tenant_id"], host, label.strip(),
-                                 ports.strip() or "80,443")
+                                 ports_ok)
         except Exception:
             return RedirectResponse("/?m=Target+gi%C3%A0+presente", status_code=303)
         return RedirectResponse("/?m=Target+aggiunto", status_code=303)
