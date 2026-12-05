@@ -37,13 +37,18 @@ admin; la catena rileva qualsiasi modifica retroattiva).
 
 ## Deploy (docker compose + nginx tuo)
 
+Il deploy è **un solo stack** dalla root del repo (niente compose dentro
+`service/` o `platform/`):
+
 ```bash
 git clone https://github.com/funkysys-org/permesso.git
-cd permesso/service
-cp .env.example .env && nano .env      # BASE_URL, ADMIN_TOKEN, SMTP (opzionale)
-docker compose up -d --build
+cd permesso
+cp service/.env.example service/.env && nano service/.env   # ADMIN_TOKEN, SMTP (opzionale)
+docker compose up -d --build                                 # nullaosta + platform
 curl http://127.0.0.1:8321/healthz     # {"ok": true, "key_id": "..."}
 ```
+
+Il volume di nullaosta è `./service/data` (seed + db): **backuppalo**.
 
 Snippet **nginx** per `nullaosta.funkysys.org` (il compose pubblica solo su
 `127.0.0.1:8321`, quindi è nginx l'unico a raggiungere il servizio):

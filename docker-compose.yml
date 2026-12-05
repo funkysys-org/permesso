@@ -1,7 +1,6 @@
 # permesso deployment stack: consent authority + multitenant platform.
-# Run from the repo root:  docker compose up -d --build
-# (standalone per-service compose files remain in service/ and platform/
-#  for isolated development; this one is the production stack.)
+# The ONE compose: run from the repo root —  docker compose up -d --build
+# (per-service .env files: service/.env and platform/.env)
 services:
   nullaosta:
     build: ./service

@@ -19,12 +19,17 @@ tenant ──login──► platform ──richiesta consenso──► nullaosta
 
 ## Deploy (permesso.funkysys.org, docker + nginx tuo)
 
+Il deploy è **un solo stack** dalla root del repo (nullaosta + platform
+insieme; niente compose dentro `platform/`):
+
 ```bash
 git clone https://github.com/funkysys-org/permesso.git
-cd permesso/platform
-cp .env.example .env && nano .env   # ADMIN_EMAIL/PASSWORD, SMTP opzionale
-docker compose up -d --build
-curl http://127.0.0.1:8322/healthz  # {"ok":true,"consent_authority":true}
+cd permesso
+cp service/.env.example service/.env     # se non già fatto per nullaosta
+cp platform/.env.example platform/.env && nano platform/.env
+                                          # ADMIN_EMAIL/PASSWORD (cambiali!), SMTP opzionale
+docker compose up -d --build              # entrambi i servizi
+curl http://127.0.0.1:8322/healthz        # {"ok":true,"consent_authority":true}
 ```
 
 Snippet **nginx** (il compose pubblica solo su `127.0.0.1:8322`):
