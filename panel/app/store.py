@@ -92,8 +92,19 @@ class Store:
             self.db.commit()
 
     def x(self, sql: str, params=()) -> sqlite3.Cursor:
+        """Execute with lock; writes are committed immediately.
+
+        Regression: x() used to never commit — every write sat in an open
+        transaction, invisible to any other connection (a live-HTTP driver
+        with a second connection caught it; the TestClient-based tests
+        could not, they share the store's own connection).
+        """
         with self._lock:
-            return self.db.execute(sql, params)
+            cur = self.db.execute(sql, params)
+            head = sql.strip().upper()
+            if head.startswith(("INSERT", "UPDATE", "DELETE")):
+                self.db.commit()
+            return cur
 
     # -- tenants / users ------------------------------------------------
     def create_tenant(self, name: str, lang: str = "it") -> str:

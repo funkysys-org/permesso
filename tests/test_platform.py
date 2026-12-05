@@ -255,6 +255,26 @@ class PlatformFlowTest(unittest.TestCase):
         r = self.client.get("/admin/audit")
         self.assertEqual(r.status_code, 403)
 
+    def test_writes_persist_to_a_second_connection(self):
+        """Regression: x() used to never commit — writes were invisible to
+        any connection other than the store's own (live-HTTP 500s, data
+        vanishing after restarts). A fresh connection must see them."""
+        temp_pw = self._admin_setup()
+        self._login_tenant(temp_pw)
+        c = self.client
+        c.post("/targets", data={"host": "persist.example.com"})
+        import sqlite3 as sq
+        con = sq.connect(str(Path(self.tmp) / "p" / "platform.db"))
+        try:
+            rows = con.execute(
+                "SELECT host FROM targets WHERE host='persist.example.com'"
+            ).fetchall()
+        finally:
+            con.close()
+        self.assertEqual(len(rows), 1,
+                         "the write must be COMMITTED, not just visible "
+                         "to the store's own connection")
+
     def test_login_throttle_and_bad_credentials(self):
         c = self.client
         for _ in range(5):
