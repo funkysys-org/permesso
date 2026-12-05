@@ -38,7 +38,7 @@ admin; la catena rileva qualsiasi modifica retroattiva).
 ## Deploy (docker compose + nginx tuo)
 
 Il deploy è **un solo stack** dalla root del repo (niente compose dentro
-`service/` o `platform/`):
+`service/` o `panel/`):
 
 ```bash
 git clone https://github.com/funkysys-org/permesso.git

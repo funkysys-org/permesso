@@ -26,7 +26,7 @@ insieme; niente compose dentro `platform/`):
 git clone https://github.com/funkysys-org/permesso.git
 cd permesso
 cp service/.env.example service/.env     # se non già fatto per nullaosta
-cp platform/.env.example platform/.env && nano platform/.env
+cp panel/.env.example panel/.env && nano panel/.env
                                           # ADMIN_EMAIL/PASSWORD (cambiali!), SMTP opzionale
 docker compose up -d --build              # entrambi i servizi
 curl http://127.0.0.1:8322/healthz        # {"ok":true,"consent_authority":true}

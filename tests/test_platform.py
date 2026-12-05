@@ -15,10 +15,10 @@ from fastapi.testclient import TestClient
 
 from service.app import dnsquery, mailer as n_mailer
 from service.app.main import Settings as NSettings, create_app as n_create_app
-from platform.app import security
-from platform.app import nullaosta_client
-from platform.app.main import Settings, create_app
-from platform.app.worker import Worker
+from panel.app import security
+from panel.app import nullaosta_client
+from panel.app.main import Settings, create_app
+from panel.app.worker import Worker
 
 ADMIN = "admin@funkysys.org"
 GRANTOR = "owner@demo.local"
