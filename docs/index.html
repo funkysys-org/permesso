@@ -168,7 +168,8 @@ h1{font-size:32px}}
   <h2 data-i="feat_h">Piccolo, verificabile, onesto.</h2>
   <p class="lead" data-i="feat_l">Le funzioni sono quelle di un prodotto finito, non di un esperimento.</p>
   <div class="grid3">
-    <div class="card"><span class="ic">✍️</span><h3 data-i="f1_t">Gate di autorizzazione firmato</h3><p data-i="f1_d">Firma HMAC, perimetro, scadenza, rigetto di manomissioni. Testato contro 6 casi d'abuso.</p></div>
+    <div class="card"><span class="ic">✍️</span><h3 data-i="f1_t">Gate di autorizzazione firmato</h3><p data-i="f1_d">Firma HMAC per l'auto-uso, Ed25519 per le autorità di consenso esterne: permesso verifica ciò che non può falsificare. Perimetro, scadenza, rigetto di manomissioni.</p></div>
+    <div class="card"><span class="ic">🔒</span><h3 data-i="f11_t">Consenso certificato — nullaosta</h3><p data-i="f11_d">Il cliente autorizza la scansione via nullaosta: sfida DNS o link e-mail monouso. L'autorizzazione firmata finisce nel report come provenienza crittografica — il consenso diventa una prova, non una parola.</p></div>
     <div class="card"><span class="ic">🔎</span><h3 data-i="f2_t">5 adattatori di scansione</h3><p data-i="f2_d">Passivo integrato, nuclei, testssl.sh, ssh-audit, Lynis. Gli strumenti mancanti compaiono nel report come «non eseguiti», mai silenziosi.</p></div>
     <div class="card"><span class="ic">🗣️</span><h3 data-i="f3_t">Linguaggio umano, IT/EN</h3><p data-i="f3_d">Ogni rilievo è tradotto in impatto reale e azione concreta. Pronto per un livello LLM opzionale.</p></div>
     <div class="card"><span class="ic">🧭</span><h3 data-i="f10_t">Piano di remediation</h3><p data-i="f10_d">Oltre al report, il piano d'azione: pacchetti di lavoro prioritari (P0–P3) con passi, snippet di configurazione pronti, verifica e criteri di accettazione — generato dal JSON della scansione, offline.</p></div>
@@ -233,7 +234,8 @@ const I18N = {
   "s2_t":"Scansioni","s2_d":"Controlli passivi integrati (header, TLS, cookie) più nuclei, testssl.sh, ssh-audit e Lynis quando disponibili. Licenze verificate: il GPL gira solo come processo esterno.",
   "s3_t":"Capisci e sistemi","s3_d":"Ogni rilievo dice «cosa significa» in linguaggio umano e come sistemarlo, con le evidenze. Con --remediation accanto al report esce anche il piano d'azione. Report HTML brandizzabile, in italiano o inglese.",
   "feat_k":"Cosa c'è dentro","feat_h":"Piccolo, verificabile, onesto.","feat_l":"Le funzioni sono quelle di un prodotto finito, non di un esperimento.",
-  "f1_t":"Gate di autorizzazione firmato","f1_d":"Firma HMAC, perimetro, scadenza, rigetto di manomissioni. Testato contro 6 casi d'abuso.",
+  "f1_t":"Gate di autorizzazione firmato","f1_d":"Firma HMAC per l'auto-uso, Ed25519 per le autorità di consenso esterne: permesso verifica ciò che non può falsificare. Perimetro, scadenza, rigetto di manomissioni.",
+  "f11_t":"Consenso certificato — nullaosta","f11_d":"Il cliente autorizza la scansione via nullaosta: sfida DNS o link e-mail monouso. L'autorizzazione firmata finisce nel report come provenienza crittografica — il consenso diventa una prova, non una parola.",
   "f2_t":"5 adattatori di scansione","f2_d":"Passivo integrato, nuclei, testssl.sh, ssh-audit, Lynis. Gli strumenti mancanti compaiono nel report come «non eseguiti», mai silenziosi.",
   "f3_t":"Linguaggio umano, IT/EN","f3_d":"Ogni rilievo è tradotto in impatto reale e azione concreta. Pronto per un livello LLM opzionale.",
   "f10_t":"Piano di remediation","f10_d":"Oltre al report, il piano d'azione: pacchetti di lavoro prioritari (P0–P3) con passi, snippet di configurazione pronti, verifica e criteri di accettazione — generato dal JSON della scansione, offline.",
@@ -268,7 +270,8 @@ const I18N = {
   "s2_t":"Scan","s2_d":"Built-in passive checks (headers, TLS, cookies) plus nuclei, testssl.sh, ssh-audit and Lynis when available. Verified licenses: GPL tools run as external processes only.",
   "s3_t":"Understand and fix","s3_d":"Every finding says \"what this means\" in plain language and how to fix it, with evidence. With --remediation the action plan lands next to the report. Brandable HTML report, in Italian or English.",
   "feat_k":"What's inside","feat_h":"Small, verifiable, honest.","feat_l":"The features are those of a finished product, not an experiment.",
-  "f1_t":"Signed authorization gate","f1_d":"HMAC signature, scope, expiry, tamper rejection. Tested against 6 abuse cases.",
+  "f1_t":"Signed authorization gate","f1_d":"HMAC for self-use, Ed25519 for external consent authorities: permesso verifies what it can never forge. Scope, expiry, tamper rejection.",
+  "f11_t":"Certified consent — nullaosta","f11_d":"Your client authorizes the scan through nullaosta: DNS challenge or one-time email link. The signed authorization lands in the report as cryptographic provenance — consent becomes evidence, not a promise.",
   "f2_t":"5 scan adapters","f2_d":"Built-in passive, nuclei, testssl.sh, ssh-audit, Lynis. Missing tools appear in the report as \"skipped\", never silently.",
   "f3_t":"Human language, IT/EN","f3_d":"Every finding is translated into real impact and a concrete action. Ready for an optional LLM layer.",
   "f10_t":"Remediation plans","f10_d":"Beyond the report, the action plan: prioritized work packages (P0–P3) with steps, ready config snippets, verification and acceptance criteria — generated from the scan JSON, offline.",
