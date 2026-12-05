@@ -36,6 +36,20 @@ input[type=email]{width:100%;padding:9px;border:1px solid #c6d0dd;border-radius:
 .muted{color:#5b6470;font-size:.85rem}.ok{color:#2e7d32;font-weight:600}
 """
 
+LOGO = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="26" '
+        'height="26" role="img" aria-label="Permesso logo" '
+        'style="vertical-align:-5px"><rect width="512" height="512" rx="112" '
+        'fill="#0E1B2C"/><g fill="none" stroke="#F4F7FA" stroke-width="28" '
+        'stroke-linecap="round" stroke-linejoin="round"><path d="M96 176V136Q96 '
+        '96 136 96H176"/><path d="M336 96H376Q416 96 416 136V176"/><path '
+        'd="M416 336V376Q416 416 376 416H336"/><path d="M176 416H136Q96 416 96 '
+        '376V336"/></g><path transform="translate(0 -3)" fill="#2EE6A6" '
+        'd="M222.500 273.600A72 72 0 1 1 289.500 273.600L311 366Q314 380 300 '
+        '380H212Q198 380 201 366Z"/></svg>')
+
+FAVICON = ('<link rel="icon" href="data:image/svg+xml;base64,'
+           'PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJQZXJtZXNzbyBsb2dvIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBFMUIyQyIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0Y0RjdGQSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNOTYgMTc2VjEzNlE5NiA5NiAxMzYgOTZIMTc2Ii8+PHBhdGggZD0iTTMzNiA5NkgzNzZRNDExIDk2IDQxNiAxMzZWMTc2Ii8+PHBhdGggZD0iTTQxNiAzMzZWMzc2UTQxNiA0MTYgMzc2IDQxNkgzMzYiLz48cGF0aCBkPSJNMTc2IDQxNkgxMzZROTYgNDE2IDk2IDM3NlYzMzYiLz48L2c+PHBhdGggdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAtMykiIGZpbGw9IiMyRUU2QTYiIGQ9Ik0yMjIuNTAwIDI3My42MDBBNzIgNzIgMCAxIDEgMjg5LjUwMCAyNzMuNjAwTDMxMSAzNjZRMzE0IDM4MCAzMDAgMzgwSDIxMlExOTggMzgwIDIwMSAzNjZaIi8+PC9zdmc+">')
+
 
 @dataclass
 class Settings:
@@ -300,8 +314,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --------------------------------------------------------- pages
     def _page_gone() -> str:
-        return ("<html><head><meta charset='utf-8'>"
-                f"<style>{PAGE_CSS}</style></head><body><h1>🐴 nullaosta</h1>"
+        return ("<html><head><meta charset='utf-8'>" + FAVICON +
+                f"<style>{PAGE_CSS}</style></head><body><h1>{LOGO} nullaosta</h1>"
                 "<div class='box'><p>Link scaduto, già usato o non valido.</p>"
                 "<p class='muted'>Se aspettavi una richiesta di autorizzazione, "
                 "chiedi al richiedente di generarne una nuova.</p>"
@@ -338,8 +352,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 </form></div>"""
         return f"""<html><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
+{FAVICON}
 <style>{PAGE_CSS}</style></head><body>
-<h1>🐴 nullaosta — richiesta di autorizzazione</h1>
+<h1>{LOGO} nullaosta — richiesta di autorizzazione</h1>
 <div class='box'>
 <p><b>Chi lo chiede:</b> {_esc(row['grantee'])}</p>
 <p><b>Per cosa:</b> {_esc(row['purpose'])}</p>
@@ -355,8 +370,8 @@ Non riconosci la richiesta? Non fare nulla: il link scade da solo.</p>
 </body></html>"""
 
     def _page_done(row, how: str) -> str:
-        return f"""<html><head><meta charset='utf-8'><style>{PAGE_CSS}</style></head>
-<body><h1>🐴 nullaosta</h1><div class='box'>
+        return f"""<html><head><meta charset='utf-8'>{FAVICON}<style>{PAGE_CSS}</style></head>
+<body><h1>{LOGO} nullaosta</h1><div class='box'>
 <p class='ok'>✓ Autorizzazione concessa (via {_esc(how)})</p>
 <p>Il richiedente ora può scaricare l'autorizzazione firmata
 e usarla per: {_esc(row['purpose'])}.</p>

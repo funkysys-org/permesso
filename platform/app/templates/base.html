@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJQZXJtZXNzbyBsb2dvIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBFMUIyQyIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0Y0RjdGQSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNOTYgMTc2VjEzNlE5NiA5NiAxMzYgOTZIMTc2Ii8+PHBhdGggZD0iTTMzNiA5NkgzNzZRNDExIDk2IDQxNiAxMzZWMTc2Ii8+PHBhdGggZD0iTTQxNiAzMzZWMzc2UTQxNiA0MTYgMzc2IDQxNkgzMzYiLz48cGF0aCBkPSJNMTc2IDQxNkgxMzZROTYgNDE2IDk2IDM3NlYzMzYiLz48L2c+PHBhdGggdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAtMykiIGZpbGw9IiMyRUU2QTYiIGQ9Ik0yMjIuNTAwIDI3My42MDBBNzIgNzIgMCAxIDEgMjg5LjUwMCAyNzMuNjAwTDMxMSAzNjZRMzE0IDM4MCAzMDAgMzgwSDIxMlExOTggMzgwIDIwMSAzNjZaIi8+PC9zdmc+">
 <title>{% block title %}permesso platform{% endblock %}</title>
 <style>
 body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f9;color:#1a2332}
@@ -27,7 +28,7 @@ code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;f
 .muted{color:#5b6470;font-size:.85rem}
 .counts span{display:inline-block;margin-right:10px;font-weight:600}
 </style></head><body>
-<header><h1>🐴 permesso platform</h1>
+<header><h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="26" height="26" role="img" aria-label="Permesso logo" style="vertical-align:-5px"><rect width="512" height="512" rx="112" fill="#0E1B2C"/><g fill="none" stroke="#F4F7FA" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"><path d="M96 176V136Q96 96 136 96H176"/><path d="M336 96H376Q416 96 416 136V176"/><path d="M416 336V376Q416 416 376 416H336"/><path d="M176 416H136Q96 416 96 376V336"/></g><path transform="translate(0 -3)" fill="#2EE6A6" d="M222.500 273.600A72 72 0 1 1 289.500 273.600L311 366Q314 380 300 380H212Q198 380 201 366Z"/></svg> permesso platform</h1>
 {% if user %}<span class="muted" style="color:#9db2c8">{{ tenant.name }} · {{ user.email }}</span>{% endif %}
 <div class="spacer"></div>
 {% if user %}
