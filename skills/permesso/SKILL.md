@@ -1,7 +1,7 @@
 ---
 name: permesso
 description: Permission-gated security scans with fix-ready reports.
-version: 1.0.8
+version: 1.0.9
 author: funkysys-org
 license: MIT
 metadata:
@@ -17,7 +17,7 @@ stdlib-only core, zero required API keys); this skill teaches the agent to
 drive it safely and translate its findings for non-experts.
 
 **Scope of this skill: exactly what these commands do, nothing else** —
-`permesso keygen | authorize | scan | monitor | diff | report | remediation | doctor | portal | pdf`.
+`permesso keygen | authorize | scan | monitor | diff | report | remediation | doctor | portal | pdf | authority`.
 No other binaries, no improvised flags, no chained tools. If the task needs
 anything beyond this list, ask the user first and let them decide.
 
@@ -27,11 +27,16 @@ anything beyond this list, ask the user first and let them decide.
    authorized to test.** Ask explicitly — "do you own or are you authorized
    to test `<target>`?" — and record the answer before any command.
 2. Never suggest bypassing, editing, or weakening the authorization gate.
-   An `UNAUTHORIZED` exit means re-run `permesso authorize`, nothing else.
+   An `UNAUTHORIZED` exit means the authorization is missing, expired, for
+   a different target, or from an issuer not pinned: fix exactly what the
+   error names — re-run `permesso authorize` for self-owned targets, or
+   pin the issuer's public key for authority-issued documents — and never
+   overwrite an authority-issued document with a self-issued one.
 3. Passive checks are still network activity: the gate applies to every
    command that touches the target, including `monitor`. `report` and
-   `remediation` read local scan JSON only — no target contact, no gate —
-   but build plans/reports only from scans that were authorized.
+   `remediation` read local scan JSON only and `authority` manages local
+   trusted-key files — no target contact, no gate for these — but build
+   plans/reports only from scans that were authorized.
 
 ## Tool & scope bounds (anti excessive-agency)
 
@@ -70,7 +75,7 @@ anything beyond this list, ask the user first and let them decide.
 - Python ≥ 3.10. Install once (no root, no API keys, no env vars), pinning a
   known-good release:
   ```bash
-  pipx install permesso==0.5.0      # or: pip install permesso==0.5.0
+  pipx install permesso==0.6.0      # or: pip install permesso==0.6.0
   permesso doctor              # environment check + missing-tool recipes
   ```
 - Everything runs in user space — permesso needs no elevated privileges
@@ -92,8 +97,19 @@ anything beyond this list, ask the user first and let them decide.
 
 1. **Confirm the target and authorization** (Hard rule 1). Completion
    criterion: explicit user confirmation recorded for that exact host.
-2. **Gate setup** (once per machine, then per target):
-   `permesso keygen` → `permesso authorize --target <host> --owner <email>`.
+2. **Gate setup** (once per machine, then per target) — two sources:
+   - target the user owns: `permesso keygen` →
+     `permesso authorize --target <host> --owner <email>`.
+   - authorization issued by a consent authority (e.g. nullaosta): the
+     user hands over a signed authorization document — save it as
+     `~/.permesso/authorizations/<target>.auth.json`; and once per
+     machine, when the user provides the issuer's public-key file, pin
+     it with `permesso authority add <pubkey-file> --name <authority>`
+     (it reads one local file and writes one local trust-anchor file —
+     nothing else). The gate then verifies offline against pinned keys:
+     an authorization from an issuer not pinned stops the scan with exit
+     2 and names the key to pin. Never ask the user for private keys —
+     only the public key file is ever pinned.
    Completion criterion: authorization file saved under `~/.permesso/`.
 3. **Scan**:
    `permesso scan --target <host> --plain-language --lang <lang> --out report.html --json scan.json`
@@ -132,8 +148,9 @@ anything beyond this list, ask the user first and let them decide.
   non-permesso binaries itself: the command allowlist stands, this is the
   user's one-time setup action on their own machine. Do it before the first
   scan so scans themselves touch the authorized target only.
-- The authorization file is HMAC-signed with scope and expiry: tampering,
-  expiry or a different host aborts the scan with exit 2 before any packet.
+- The authorization document is signed (HMAC self-issued, or Ed25519 by a
+  pinned consent authority) with scope and expiry: tampering, expiry or a
+  different host aborts the scan with exit 2 before any packet.
 - testssl.sh needs a DNS CLI tool (dig/host/nslookup) at runtime — bare
   containers lack it and the TLS audit aborts with a FATAL
   "Neither 'dig', 'host', 'drill' nor 'nslookup' is present" (its JSON
