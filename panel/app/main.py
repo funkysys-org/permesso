@@ -223,7 +223,9 @@ def create_app(settings: Settings | None = None,
             drift_html = ""
             if s["drift"]:
                 d = json.loads(s["drift"])
-                drift_html = f"+{d['added']} / -{d['resolved']}"
+                # tolerate legacy rows where json.dumps(None) stored "null"
+                if isinstance(d, dict):
+                    drift_html = f"+{d['added']} / -{d['resolved']}"
             scans.append({"id": s["id"], "created_at": s["created_at"],
                           "status": s["status"], "status_badge": status_badge,
                           "counts_html": counts_html, "drift_html": drift_html})

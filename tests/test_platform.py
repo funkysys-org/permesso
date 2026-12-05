@@ -183,6 +183,13 @@ class PlatformFlowTest(unittest.TestCase):
         self.assertIn("DemoNas", scan["report"] or "")
         self.assertEqual(json.loads(scan["scan_json"])["host"], "127.0.0.1")
 
+        # REGRESSION: re-open the target page right after the FIRST scan
+        # of a target (drift is None): used to 500 (json.dumps(None) is
+        # the truthy string "null", then json.loads -> None -> subscript).
+        r = c.get(f"/targets/{tid}")
+        self.assertEqual(r.status_code, 200, r.text[:400])
+        self.assertIn("completata", r.text)
+
         # second scan → drift is computed, zero new findings expected
         r = c.post(f"/targets/{tid}/scan", follow_redirects=False)
         sid2 = r.headers["location"].rsplit("/", 1)[1]

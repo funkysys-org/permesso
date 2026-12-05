@@ -264,9 +264,13 @@ class Store:
 
     def finish_scan(self, scan_id: str, counts: dict, drift: dict | None,
                     report: str, scan_json: str) -> None:
+        # drift=None (first scan of a target) must be stored as SQL NULL:
+        # json.dumps(None) is the string "null", which is TRUTHY and used
+        # to crash the target page's drift rendering (live 500).
         self.x("UPDATE scans SET status='done', finished_at=?, counts=?,"
                " drift=?, report=?, scan_json=? WHERE id=?",
-               (utcnow(), json.dumps(counts), json.dumps(drift),
+               (utcnow(), json.dumps(counts),
+                json.dumps(drift) if drift is not None else None,
                 report, scan_json, scan_id))
 
     def fail_scan(self, scan_id: str, error: str) -> None:
