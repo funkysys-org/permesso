@@ -24,11 +24,13 @@ from . import mailer
 
 class Worker:
     def __init__(self, store, issuer_pubkey: bytes, base_url: str,
-                 scan_timeout: int = 300, poll_seconds: float = 2.0):
+                 scan_timeout: int = 600, poll_seconds: float = 2.0,
+                 adapters: str = "passive,wordpress,testssl"):
         self.store = store
         self.issuer_pubkey = issuer_pubkey
         self.base_url = base_url.rstrip("/")
         self.scan_timeout = scan_timeout
+        self.adapters = adapters
         self.poll_seconds = poll_seconds
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -100,7 +102,7 @@ class Worker:
             "permesso", "scan",
             "--target", target["host"],
             "--ports", target["ports"] or "80,443",
-            "--adapters", "passive",
+            "--adapters", self.adapters,
             "--plain-language",
             "--lang", tenant["lang"] or "it",
             "--out", str(out_html),

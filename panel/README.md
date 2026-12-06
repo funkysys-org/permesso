@@ -75,8 +75,10 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
 - password PBKDF2 (300k iterazioni, stdlib)
 - il worker gira `permesso scan` in subprocess con HOME monouso:
   artifact + trusted key scritti lì, cancellati con la workdir;
-  adapter **passivi** in fase A (nuclei/testssh in seguito);
-  timeout 300s
+  adapter **passive + wordpress (integrati) + testssl.sh (nell'immagine,
+  processo esterno GPL)** — configurabili via `SCAN_ADAPTERS`;
+  timeout 600s configurabile (`SCAN_TIMEOUT`); nuclei è la porta
+  successiva (immagine più pesante + setup dei template esplicito)
 - il platform NON implementa crittografia: verifica il gate di
   permesso con la chiave pinnata, esattamente come farebbe a mano
 - backup di `./data/` (db platform); la chiave di nullaosta resta un

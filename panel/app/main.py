@@ -35,6 +35,8 @@ class Settings:
     nullaosta_admin_token: str = ""      # enables the consent-registry view
     admin_email: str = ""
     admin_password: str = ""
+    scan_adapters: str = "passive,wordpress,testssl"
+    scan_timeout: int = 600             # testssl alone can take minutes
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -46,6 +48,9 @@ class Settings:
             nullaosta_admin_token=os.environ.get("NULLAOSTA_ADMIN_TOKEN", ""),
             admin_email=os.environ.get("ADMIN_EMAIL", ""),
             admin_password=os.environ.get("ADMIN_PASSWORD", ""),
+            scan_adapters=os.environ.get("SCAN_ADAPTERS",
+                                         "passive,wordpress,testssl"),
+            scan_timeout=int(os.environ.get("SCAN_TIMEOUT", "600")),
         )
 
 
@@ -89,7 +94,9 @@ def create_app(settings: Settings | None = None,
                 state["error"] = str(exc)
         return state["pubkey"]
 
-    worker = Worker(store, b"", settings.base_url)
+    worker = Worker(store, b"", settings.base_url,
+                    scan_timeout=settings.scan_timeout,
+                    adapters=settings.scan_adapters)
     if run_worker:
         worker.start()
     issuer_pubkey()  # best-effort at boot; retried on consent requests
