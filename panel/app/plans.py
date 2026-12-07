@@ -14,8 +14,12 @@ from __future__ import annotations
 ALL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei", "ssh_audit")
 
 # plan -> tools unlocked. 'pilot' = every tool the panel ships.
-# Future tiers (e.g. 'base', 'pro') are added here by the owner.
+# Tiers are owner-defined; adding one here makes it appear in the admin
+# selectors and is enforced by UI, form validation and worker clamp.
 PLANS: dict[str, tuple[str, ...]] = {
+    "free": ("passive", "testssl"),
+    "base": ("passive", "testssl", "nuclei"),
+    "pro": ("passive", "wordpress", "testssl", "nuclei"),
     "pilot": ALL_ADAPTERS,
 }
 

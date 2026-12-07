@@ -100,9 +100,12 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
 
 La selezione per-target È il listino: ogni piano (`panel/app/plans.py`,
 registro `PLANS`) dichiara quali adapter sblocca — più si paga, più
-strumenti compaiono tra le checkbox del tenant. Oggi esiste solo
-`pilot` (tutti gli strumenti); i tier futuri sono voci del dizionario,
-il billing (fase B) si limiterà a scrivere lì il piano pagato.
+strumenti compaiono tra le checkbox del tenant. Tier attuali: `free`
+(passive, testssl), `base` (+ nuclei), `pro` (+ wordpress) e `pilot`
+(tutti gli strumenti; resta il default dei nuovi tenant finché il
+billing non scriverà il piano pagato). I tier futuri sono voci del
+dizionario; il billing (fase B) si limiterà a scrivere lì il piano
+pagato.
 
 Tre livelli di enforcement: la UI offre solo gli strumenti del piano;
 le form **rifiutano** esplicitamente strumenti fuori piano (mai filtro

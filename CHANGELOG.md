@@ -61,6 +61,12 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: subscription tiers.** `free` (passive, testssl), `base`
+  (+ nuclei) and `pro` (+ wordpress) join `pilot` in the plan
+  registry. Admin selectors, form validation and the worker's
+  scan-time clamp pick them up automatically; new tenants still
+  default to `pilot` until billing writes the paid plan.
+
 - **consent: email approval flow v2.** The email is now
   self-sufficient: it carries the DNS TXT record (when applicable)
   and a one-time link; approval happens on the consent page (POST),
