@@ -184,6 +184,8 @@ class WordpressAdapterTest(unittest.TestCase):
                          [{"adapter": "wordpress",
                            "reason": "WordPress non rilevato (test)"}])
         self.assertEqual(doc["findings"], [])
+        # selected but declined → not "used"
+        self.assertEqual(doc["used"], [])
 
 
 if __name__ == "__main__":

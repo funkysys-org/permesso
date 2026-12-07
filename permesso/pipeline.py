@@ -22,6 +22,7 @@ class ScanResult:
     findings: FindingSet
     skipped: list[dict] = field(default_factory=list)
     errors: list[dict] = field(default_factory=list)
+    used: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -36,6 +37,7 @@ class ScanResult:
             "counts": self.findings.counts(),
             "skipped": self.skipped,
             "errors": self.errors,
+            "used": self.used,
             "findings": [f.to_dict() for f in self.findings],
         }
 
@@ -59,7 +61,7 @@ def run_scan(
         ports=spec.ports,
     )
 
-    results, skipped, errors = FindingSet(), [], []
+    results, skipped, errors, used = FindingSet(), [], [], []
     adapters = resolve(opts.get("adapters", "auto"))
     for adapter in adapters:
         ok, reason = adapter.available()
@@ -81,6 +83,10 @@ def run_scan(
         reason = getattr(adapter, "skip_reason", "")
         if reason:
             skipped.append({"adapter": adapter.NAME, "reason": reason})
+        else:
+            # ran to completion without declining its target: the check
+            # actually exercised the scan (the complement of `skipped`)
+            used.append(adapter.NAME)
 
     findings = enhance(results.sorted())
 
@@ -105,7 +111,7 @@ def run_scan(
         finished_at=finished.isoformat(timespec="seconds"),
         authorization=payload,
         findings=FindingSet(findings),
-        skipped=skipped, errors=errors,
+        skipped=skipped, errors=errors, used=used,
     )
     doc = result.to_dict()
     if stats:

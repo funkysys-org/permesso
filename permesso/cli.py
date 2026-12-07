@@ -119,6 +119,8 @@ def _cmd_scan(args) -> int:
           f"(C:{counts.get('CRITICAL', 0)} H:{counts.get('HIGH', 0)} "
           f"M:{counts.get('MEDIUM', 0)} L:{counts.get('LOW', 0)} "
           f"I:{counts.get('INFO', 0)})")
+    if doc.get("used"):
+        print(f"used: {', '.join(doc['used'])}")
     for s in doc["skipped"]:
         print(f"skipped {s['adapter']}: {s['reason']}")
     print(f"report: {out_path}\njson:   {json_path}")

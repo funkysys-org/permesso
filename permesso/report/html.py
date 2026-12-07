@@ -21,6 +21,7 @@ STR = {
         "issued": "Issued", "expires": "Expires",
         "scan_started": "Scan started", "scan_finished": "Scan finished",
         "skipped": "Checks skipped (reason given per check)",
+        "used": "Checks run",
         "errors": "Adapter errors",
         "findings": "Findings ({n})",
         "no_findings": "No findings from the enabled checks.",
@@ -44,6 +45,7 @@ STR = {
         "issued": "Rilasciato", "expires": "Scade",
         "scan_started": "Scansione iniziata", "scan_finished": "Scansione finita",
         "skipped": "Controlli non eseguiti (motivo indicato per ciascuno)",
+        "used": "Controlli eseguiti",
         "errors": "Errori degli adattatori",
         "findings": "Risultati ({n})",
         "no_findings": "Nessun risultato dai controlli attivi.",
@@ -179,11 +181,19 @@ def render(result: dict, branding: dict | None = None) -> str:
     notice = ""
     if skipped:
         items = "".join(
-            f"<li><b>{html.escape(s['adapter'])}</b>: {html.escape(s['reason'])}</li>"
+            f"<li><b>{html.escape(s['adapter'])}</b>: {html.escape(s['reason'])}"
             for s in skipped
         )
         notice = (f'<div class="notice"><b>{html.escape(t["skipped"])}:</b> '
                   f'<ul>{items}</ul></div>')
+    used = result.get("used", [])
+    used_notice = ""
+    if used:
+        items = "".join(
+            f"<li><b>{html.escape(u)}</b></li>" for u in used
+        )
+        used_notice = (f'<div class="notice"><b>{html.escape(t["used"])} '
+                       f'({len(used)}):</b> <ul>{items}</ul></div>')
     errors = result.get("errors", [])
     err_notice = ""
     if errors:
@@ -223,7 +233,7 @@ def render(result: dict, branding: dict | None = None) -> str:
   <div><b>{html.escape(t['scan_started'])}</b> {html.escape(str(result.get('started_at','?')))}</div>
   <div><b>{html.escape(t['scan_finished'])}</b> {html.escape(str(result.get('finished_at','?')))}</div>
 </div>
-{notice}{err_notice}
+{used_notice}{notice}{err_notice}
 <h2>{html.escape(t['findings'].format(n=len(findings)))}</h2>
 {cards}
 <footer>{html.escape(footer)}</footer>

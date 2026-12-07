@@ -60,5 +60,35 @@ class ReportTest(unittest.TestCase):
         self.assertIn('href="https://example.com/a"', self.html)
 
 
+class UsedNoticeTests(unittest.TestCase):
+    """The checks actually used are shown above the skipped ones."""
+
+    def test_used_notice_lists_checks_in_english(self):
+        out = render({**DOC, "used": ["passive", "testssl"]})
+        self.assertIn("Checks run", out)
+        self.assertIn("passive", out)
+        self.assertIn("testssl", out)
+
+    def test_used_notice_in_italian(self):
+        out = render({**DOC, "used": ["passive"]}, {"language": "it"})
+        self.assertIn("Controlli eseguiti", out)
+
+    def test_used_notice_precedes_the_skipped_notice(self):
+        doc = {**DOC, "used": ["passive"],
+               "skipped": [{"adapter": "wordpress",
+                            "reason": "WordPress non rilevato (test)"}]}
+        out = render(doc)
+        self.assertLess(out.index("Checks run"), out.index("Checks skipped"))
+
+    def test_legacy_document_without_used_renders_no_block(self):
+        out = render(DOC)
+        self.assertNotIn("Checks run", out)
+
+    def test_used_names_are_escaped(self):
+        out = render({**DOC, "used": ["<script>alert(1)</script>"]})
+        self.assertIn("&lt;script&gt;", out)
+        self.assertNotIn("<script>alert(1)</script>", out)
+
+
 if __name__ == "__main__":
     unittest.main()
