@@ -22,6 +22,7 @@ import threading
 from permesso import ed25519
 from permesso import history
 
+from . import consent_state
 from . import mailer
 from . import plans
 from . import schedules as schedule_math
@@ -154,17 +155,14 @@ class Worker:
                 or not consent["artifact"]:
             return False
         try:
-            doc = json.loads(consent["artifact"])
+            json.loads(consent["artifact"])
         except (ValueError, TypeError):
             return False
-        expires = (doc.get("authorization") or {}).get("expires_at")
-        if not expires:
-            return True
         try:
-            return dt.datetime.fromisoformat(expires) > \
-                dt.datetime.fromisoformat(now_iso)
+            now = dt.datetime.fromisoformat(now_iso)
         except (ValueError, TypeError):
-            return True
+            now = None
+        return not consent_state.is_expired(consent, now)
 
     # ------------------------------------------------------------------
     def _run(self, scan_row) -> None:
@@ -175,6 +173,11 @@ class Worker:
         if not (tenant and target and consent and consent["status"] == "authorized"):
             self.store.fail_scan(scan_row["id"],
                                  "target has no valid authorization")
+            return
+        if not self._consent_valid(consent, utcnow()):
+            self.store.fail_scan(scan_row["id"],
+                                 "authorization missing or expired")
+            self._mark_schedule_for_scan(scan_row, "failed")
             return
         counts, drift, report_html, scan_json = self._scan(
             scan_row, tenant, target, consent)

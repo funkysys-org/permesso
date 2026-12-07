@@ -138,6 +138,13 @@ schedulazione va in pausa con esito visibile. Dopo un downtime il
 worker esegue al massimo un recupero, mai il backfill. Le
 schedulazioni seguono il ciclo di vita di target e tenant (cascade).
 
+Anche le scansioni manuali controllano la scadenza dell'artefatto:
+la pagina target mostra il badge "autorizzazione scaduta" con la
+data reale e il modulo di rinnovo, il pulsante di scansione sparisce
+e la route rifiuta l'accodamento con un messaggio esplicito. Il
+worker ricontrolla prima di invocare il CLI, così una scansione
+scaduta non arriva nemmeno allo scanner.
+
 ## Lynis: audit del server, lanciato dal cliente
 
 Lynis (GPLv3) audita l'hardening del **sistema operativo sul server

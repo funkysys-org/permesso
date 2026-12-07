@@ -9,8 +9,13 @@
 <p class="muted">Porte: {{ target.ports }} — aggiunto il {{ target.created_at[:10] }}</p>
 
 {% if consent and consent.status == 'authorized' %}
+{% if consent_expired %}
+<p><span class="badge b-bad">autorizzazione scaduta</span>
+   <span class="muted">scaduta il {{ consent_expires or '—' }} — richiedi un nuovo consenso.</span></p>
+{% else %}
 <p><span class="badge b-ok">✓ autorizzato via nullaosta</span>
-   <span class="muted">emesso il {{ (consent.authorized_at or '')[:10] }} · scadenza {{ consent.expires_at or '—' }}</span></p>
+   <span class="muted">emesso il {{ (consent.authorized_at or '')[:10] }} · scadenza {{ consent_expires or '—' }}</span></p>
+{% endif %}
 {% elif consent and consent.status == 'pending' %}
 <p><span class="badge b-wait">consenso in attesa</span></p>
 {% elif consent and consent.status == 'failed' %}
@@ -67,7 +72,7 @@
   <button type="submit" class="sec">Annulla richiesta</button>
 </form>
 </div>
-{% elif not consent or consent.status == 'failed' %}
+{% elif not consent or consent.status == 'failed' or consent_expired %}
 <div class="card">
 <h2>Richiedi l'autorizzazione (nullaosta)</h2>
 <form method="post" action="/targets/{{ target.id }}/consent/request">
@@ -98,11 +103,13 @@
 {% else %}
 <p class="muted">Nessuna scansione ancora.</p>
 {% endif %}
-{% if consent and consent.status == 'authorized' %}
+{% if consent and consent.status == 'authorized' and not consent_expired %}
 <form method="post" action="/targets/{{ target.id }}/scan">
   <p><button type="submit">▶ Scansiona ora</button>
   <span class="muted">scannerà {{ target.host }} con l'autorizzazione firmata</span></p>
 </form>
+{% elif consent_expired %}
+<p class="muted">Autorizzazione scaduta: richiedi un nuovo consenso per scansionare.</p>
 {% endif %}
 </div>
 

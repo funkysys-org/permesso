@@ -61,6 +61,13 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: expired consent is a first-class state.** The target page
+  shows an "autorizzazione scaduta" badge with the real expiry date
+  (the template previously read a non-existent column), hides the
+  scan button and offers renewal; manual enqueue is refused with a
+  clear message; the worker fails expired scans before invoking the
+  CLI. Scheduled scans already paused on expiry.
+
 - **panel: scheduled monitoring.** Per-target daily/weekly/monthly
   schedules (Europe/Rome, stored UTC) run through the existing worker
   queue, with plan-gated cadences (free manual, base weekly, pro/pilot

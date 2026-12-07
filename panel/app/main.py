@@ -16,6 +16,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from . import consent_state
 from . import nullaosta_client
 from . import plans as plan_registry
 from . import schedules as schedule_math
@@ -325,13 +326,11 @@ def create_app(settings: Settings | None = None,
         consent = store.consent_for_target(user["tenant_id"], tid)
         if consent and consent["status"] == "pending":
             consent = _sync_consent(user["tenant_id"], consent)
-        expires = None
-        if consent and consent["artifact"]:
-            try:
-                doc = json.loads(consent["artifact"])
-                expires = doc["authorization"].get("expires_at", "")[:10]
-            except (ValueError, KeyError):
-                pass
+        exp = consent_state.expires_at(consent)
+        expires = exp.date().isoformat() if exp else None
+        consent_expired = bool(
+            consent and consent["status"] == "authorized"
+            and consent_state.is_expired(consent))
         scans = []
         for s in store.scans_of_target(user["tenant_id"], tid):
             counts_html = ""
@@ -375,7 +374,8 @@ def create_app(settings: Settings | None = None,
                 schedule["last_run_at"])
         _, scan_limit = plan_registry.limits_for(plan_key)
         return page(request, "target.html", target=target, consent=consent,
-                    consent_expires=expires, scans=scans,
+                    consent_expires=expires,
+                    consent_expired=consent_expired, scans=scans,
                     panel_adapters=allowed, current_adapters=current,
                     schedule=schedule_view,
                     cadences=(plan.cadences if plan else ()),
@@ -607,6 +607,10 @@ def create_app(settings: Settings | None = None,
             return RedirectResponse(
                 f"/targets/{tid}?m=Serve+prima+un'+autorizzazione+valida",
                 status_code=303)
+        if consent_state.is_expired(consent):
+            return RedirectResponse(
+                f"/targets/{tid}?m=Autorizzazione+scaduta:+"
+                "richiedi+un+nuovo+consenso", status_code=303)
         _, scan_limit = plan_registry.limits_for(_tenant_plan_key(user))
         if scan_limit is not None and \
                 store.scan_count_for_month(user["tenant_id"]) >= scan_limit:
