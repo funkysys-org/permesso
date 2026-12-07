@@ -145,6 +145,12 @@ e la route rifiuta l'accodamento con un messaggio esplicito. Il
 worker ricontrolla prima di invocare il CLI, così una scansione
 scaduta non arriva nemmeno allo scanner.
 
+Al boot il panel recupera anche le scansioni orfane: una riga rimasta
+`running` dal processo precedente viene marcata `failed` (le `queued`
+restano in coda e verranno eseguite). Questo evita che una scansione
+interrotta da un riavvio blocchi per sempre schedulazione ed
+eliminazione del target.
+
 ## Lynis: audit del server, lanciato dal cliente
 
 Lynis (GPLv3) audita l'hardening del **sistema operativo sul server

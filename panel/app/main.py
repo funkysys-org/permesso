@@ -97,6 +97,10 @@ def create_app(settings: Settings | None = None,
     logging.basicConfig(level=logging.INFO)   # worker logs visible in docker
     os.makedirs(settings.data_dir, exist_ok=True)
     store = Store(os.path.join(settings.data_dir, "platform.db"))
+    recovered = store.fail_stale_running_scans()
+    if recovered:
+        logging.getLogger("permesso.panel").info(
+            "startup: marked %d stale running scan(s) as failed", recovered)
     throttle = security.LoginThrottle()
 
     app = FastAPI(title="permesso platform", docs_url=None, redoc_url=None)

@@ -466,6 +466,22 @@ class Store:
             " AND origin='worker' AND substr(created_at,1,7)=?",
             (tenant_id, ym)).fetchone()["n"]
 
+    def fail_stale_running_scans(self) -> int:
+        """Mark scans orphaned by a panel restart as failed.
+
+        A 'running' row cannot survive the process that was executing
+        it; leaving it there would block scheduling and target deletion
+        forever. Queued scans are untouched: the worker will run them.
+        """
+        with self._lock:
+            cur = self.db.execute(
+                "UPDATE scans SET status='failed', finished_at=?, error=?"
+                " WHERE status='running'",
+                (utcnow(),
+                 "panel restarted before the scan completed"))
+            self.db.commit()
+            return cur.rowcount
+
     # -- schedules -------------------------------------------------------
     def save_schedule(self, tenant_id: str, target_id: str, cadence: str,
                       hour: int, minute: int, weekday: int,

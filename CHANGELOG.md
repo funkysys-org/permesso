@@ -61,6 +61,12 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: startup recovery for orphaned scans.** On boot, scans left
+  in `running` by a previous panel process are marked `failed` with a
+  clear reason; `queued` and `done` rows are untouched. This prevents
+  scheduler `skipped_active` loops and target-delete lockouts after a
+  restart.
+
 - **panel: expired consent is a first-class state.** The target page
   shows an "autorizzazione scaduta" badge with the real expiry date
   (the template previously read a non-existent column), hides the
