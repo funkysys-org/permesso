@@ -5,6 +5,7 @@ signed artifact → worker runs the REAL `permesso scan` subprocess against
 the demo server → report + drift + tenant scoping verified.
 """
 import json
+import sys
 import tempfile
 import threading
 import unittest
@@ -404,6 +405,12 @@ class PlatformFlowTest(unittest.TestCase):
         scan = self.store.scans_of_target(self.store.tenants()[0]["id"],
                                           tid)[0]
         self.assertEqual(scan["status"], "done", scan["error"])
+        # hermetic CLI: the worker must run the scanner with the SAME
+        # interpreter/package the panel imported, never an ambient
+        # `permesso` from PATH (a stale system CLI verifies artifacts
+        # with old logic → spurious "Authorization signature mismatch")
+        self.assertEqual(captured["cmd"][:3],
+                         [sys.executable, "-m", "permesso.cli"])
         self.assertIn("--adapters", captured["cmd"])
         self.assertEqual(
             captured["cmd"][captured["cmd"].index("--adapters") + 1],

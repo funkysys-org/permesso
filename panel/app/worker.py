@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import subprocess
+import sys
 import tempfile
 import threading
 
@@ -117,8 +118,13 @@ class Worker:
             self._log.info(
                 "scan %s: tools clamped to plan '%s': %s (was %s)",
                 scan_row["id"], tenant["plan"], adapters, selected)
+        # Hermetic CLI: run the scanner with the SAME interpreter and package
+        # the panel imported — never an ambient `permesso` from PATH.
+        # A stale system CLI (e.g. an old pipx install) verifies consent
+        # artifacts with old logic and fails scans with a spurious
+        # "Authorization signature mismatch".
         cmd = [
-            "permesso", "scan",
+            sys.executable, "-m", "permesso.cli", "scan",
             "--target", target["host"],
             "--ports", target["ports"] or "80,443",
             "--adapters", adapters,

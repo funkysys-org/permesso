@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **panel worker: hermetic scanner invocation (root cause of the
+  "flaky" real-scan test).** The worker launched `permesso` via PATH;
+  any ambient CLI of a different version (an old pipx/system install)
+  verifies consent artifacts with old logic and fails scans with a
+  spurious "Authorization signature mismatch" — which read as an
+  intermittent test failure in foreign sandboxes. The worker now runs
+  `[sys.executable, "-m", "permesso.cli", ...]` — the exact
+  interpreter and package the panel imported. Proven: the full suite
+  passes 175/175 twice with a stale 0.5.0 CLI forced first on PATH
+  (the environment that failed deterministically before).
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped
