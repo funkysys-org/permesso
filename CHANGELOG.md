@@ -44,6 +44,16 @@
   (no history/access-log leak) and `/admin` is `Cache-Control:
   no-store`.
 
+- **ops: backup cron + legacy data migration.** `ops/backup.sh`
+  snapshots both SQLite DBs with the online backup API, archives
+  the data dirs (including `nullaosta.seed`), verifies the archive,
+  mode 600, rotates (default 14); `ops/permesso-backup.cron` runs it
+  daily at 03:17. `ops/migrate_platform_data.sh` moves a legacy
+  `platform/data` into `panel/data` (refuses overwrite, no-op when
+  absent). `ops/README.md` documents install, restore and
+  migration. Tested: DB/seed/manifest survive backup+restore,
+  rotation keeps N, migration copies and refuses re-run.
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped
