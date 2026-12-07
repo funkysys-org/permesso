@@ -1,11 +1,12 @@
 FROM python:3.13-slim
 WORKDIR /srv
 
-# testssl.sh runtime needs: bash (present), the openssl CLI, a DNS client
-# (dig) and hexdump (bsdextrautils) — all absent from python-slim.
-# git only for the clone.
+# testssl.sh runtime needs (its self-check fails at the FIRST missing
+# one, so cover the whole list): bash (present), openssl CLI, dig,
+# hexdump (bsdextrautils), ps (procps), awk (mawk) — none shipped by
+# python-slim. git only for the clone.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        openssl dnsutils bsdextrautils ca-certificates git \
+        openssl dnsutils bsdextrautils procps mawk ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 
 # testssl.sh ships as an external tool (GPL: runs as a separate process,
