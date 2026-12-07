@@ -61,6 +61,12 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: schedule retries and pause notifications.** A due run that
+  finds a scan already active retries after 5 minutes instead of
+  skipping to the next slot. Quota exhaustion, missing/expired consent
+  and plan downgrades pause the schedule and email tenant users (SMTP)
+  with the reason and a link; the pause is visible in the UI.
+
 - **panel: startup recovery for orphaned scans.** On boot, scans left
   in `running` by a previous panel process are marked `failed` with a
   clear reason; `queued` and `done` rows are untouched. This prevents

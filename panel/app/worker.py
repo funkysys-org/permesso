@@ -90,6 +90,12 @@ class Worker:
                     self.store.mark_schedule(
                         sched["id"], "paused_plan", last_run_at=now_iso,
                         enabled=False)
+                    tenant = self.store.tenant(sched["tenant_id"])
+                    target = self.store.target(sched["tenant_id"],
+                                               sched["target_id"])
+                    if tenant and target:
+                        self._notify_schedule(tenant, target,
+                                              "paused_plan")
                     continue
                 next_iso = schedule_math.compute_next_run(
                     sched["cadence"], sched["hour"], sched["minute"],
@@ -114,6 +120,7 @@ class Worker:
             self.store.mark_schedule(
                 sched["id"], "paused_plan", last_run_at=now_iso,
                 enabled=False)
+            self._notify_schedule(tenant, target, "paused_plan")
             return
         consent = self.store.consent_for_target(
             sched["tenant_id"], sched["target_id"])
@@ -121,17 +128,26 @@ class Worker:
             self.store.mark_schedule(
                 sched["id"], "paused_consent", last_run_at=now_iso,
                 enabled=False)
+            self._notify_schedule(tenant, target, "paused_consent")
             return
         _, scan_limit = plans.limits_for(tenant["plan"])
         if scan_limit is not None and \
                 self.store.scan_count_for_month(tenant["id"]) >= scan_limit:
             self.store.mark_schedule(
-                sched["id"], "skipped_quota", last_run_at=now_iso)
+                sched["id"], "paused_quota", last_run_at=now_iso,
+                enabled=False)
+            self._notify_schedule(tenant, target, "paused_quota")
             return
         if self.store.active_scan_for_target(
                 sched["tenant_id"], sched["target_id"]):
+            retry = (dt.datetime.fromisoformat(now_iso)
+                     + dt.timedelta(
+                         minutes=schedule_math.RETRY_ACTIVE_MINUTES)
+                     ).astimezone(dt.timezone.utc).isoformat(
+                         timespec="seconds")
             self.store.mark_schedule(
-                sched["id"], "skipped_active", last_run_at=now_iso)
+                sched["id"], "skipped_active", last_run_at=now_iso,
+                next_run_at=retry)
             return
         sid = self.store.create_scan(sched["tenant_id"],
                                      sched["target_id"])
@@ -148,6 +164,17 @@ class Worker:
             scan_row["tenant_id"], scan_row["target_id"])
         if sched:
             self.store.mark_schedule(sched["id"], status)
+
+    def _notify_schedule(self, tenant, target, status: str) -> None:
+        url = f"{self.base_url}/targets/{target['id']}"
+        for user in self.store.users_of_tenant(tenant["id"]):
+            try:
+                mailer.send_schedule_notice(
+                    user["email"], tenant["name"], target["host"],
+                    status, url)
+            except Exception:                       # noqa: BLE001
+                self._log.exception(
+                    "schedule notice failed for %s", user["email"])
 
     @staticmethod
     def _consent_valid(consent, now_iso: str) -> bool:

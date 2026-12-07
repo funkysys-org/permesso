@@ -4,8 +4,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from panel.app import plans, schedules
+from panel.app import mailer, plans, schedules, security
 from panel.app.store import Store
 from panel.app.worker import Worker
 from fastapi.testclient import TestClient
@@ -131,6 +132,9 @@ class ScheduleWorkerTests(unittest.TestCase):
             None, None)
         self.store.mark_consent_authorized(
             self.tid, cid, '{"authorization": {}}')
+        self.store.create_user("ops@worker.it",
+                               security.hash_password("pw-segreta-1"),
+                               "admin", self.tid)
         self.worker = Worker(self.store, b"k", "http://panel.test")
 
     def _schedule(self, cadence="daily", next_run=None):
@@ -140,7 +144,10 @@ class ScheduleWorkerTests(unittest.TestCase):
 
     def test_due_schedule_enqueues_and_advances(self):
         sid = self._schedule()
-        self.worker._schedule_tick(self.NOW)
+        with mock.patch(
+                "panel.app.worker.mailer.send_schedule_notice") as notice:
+            self.worker._schedule_tick(self.NOW)
+        notice.assert_not_called()
         scans = self.store.scans_of_target(self.tid, self.target)
         self.assertEqual(len(scans), 1)
         self.assertEqual(scans[0]["status"], "queued")
@@ -156,43 +163,71 @@ class ScheduleWorkerTests(unittest.TestCase):
     def test_active_scan_is_skipped(self):
         self._schedule()
         self.store.create_scan(self.tid, self.target)
-        self.worker._schedule_tick(self.NOW)
+        with mock.patch(
+                "panel.app.worker.mailer.send_schedule_notice") as notice:
+            self.worker._schedule_tick(self.NOW)
+        notice.assert_not_called()
         self.assertEqual(
             len(self.store.scans_of_target(self.tid, self.target)), 1)
         row = self.store.schedule_for_target(self.tid, self.target)
         self.assertEqual(row["last_status"], "skipped_active")
+        self.assertEqual(row["next_run_at"],
+                         "2026-12-07T12:05:00+00:00")
+        # when the active scan finishes, the retry enqueues the scan
+        active = self.store.active_scan_for_target(self.tid, self.target)
+        self.store.x("UPDATE scans SET status='done' WHERE id=?",
+                     (active["id"],))
+        self.worker._schedule_tick("2026-12-07T12:05:00+00:00")
+        self.assertEqual(
+            len(self.store.scans_of_target(self.tid, self.target)), 2)
+        row = self.store.schedule_for_target(self.tid, self.target)
+        self.assertEqual(row["last_status"], "queued")
 
     def test_quota_is_skipped(self):
         self.store.set_tenant_plan(self.tid, "base")
         self._schedule(cadence="weekly")
         for _ in range(50):
             self.store.create_scan(self.tid, self.target)
-        self.worker._schedule_tick(self.NOW)
+        with mock.patch(
+                "panel.app.worker.mailer.send_schedule_notice") as notice:
+            self.worker._schedule_tick(self.NOW)
         self.assertEqual(
             len(self.store.scans_of_target(self.tid, self.target)), 50)
         row = self.store.schedule_for_target(self.tid, self.target)
-        self.assertEqual(row["last_status"], "skipped_quota")
+        self.assertEqual(row["enabled"], 0)
+        self.assertEqual(row["last_status"], "paused_quota")
+        notice.assert_called_once()
+        self.assertEqual(notice.call_args[0][0], "ops@worker.it")
+        self.assertEqual(notice.call_args[0][3], "paused_quota")
 
     def test_missing_consent_pauses(self):
         target = self.store.create_target(
             self.tid, "noconsent.example.com", "", "80,443", "passive")
         self.store.save_schedule(
             self.tid, target, "daily", 3, 0, 0, 1, self.PAST)
-        self.worker._schedule_tick(self.NOW)
+        with mock.patch(
+                "panel.app.worker.mailer.send_schedule_notice") as notice:
+            self.worker._schedule_tick(self.NOW)
         row = self.store.schedule_for_target(self.tid, target)
         self.assertEqual(row["enabled"], 0)
         self.assertEqual(row["last_status"], "paused_consent")
         self.assertEqual(self.store.scans_of_target(self.tid, target), [])
+        notice.assert_called_once()
+        self.assertEqual(notice.call_args[0][3], "paused_consent")
 
     def test_plan_downgrade_pauses_cadence(self):
         self.store.set_tenant_plan(self.tid, "free")
         self._schedule(cadence="weekly")
-        self.worker._schedule_tick(self.NOW)
+        with mock.patch(
+                "panel.app.worker.mailer.send_schedule_notice") as notice:
+            self.worker._schedule_tick(self.NOW)
         row = self.store.schedule_for_target(self.tid, self.target)
         self.assertEqual(row["enabled"], 0)
         self.assertEqual(row["last_status"], "paused_plan")
         self.assertEqual(
             self.store.scans_of_target(self.tid, self.target), [])
+        notice.assert_called_once()
+        self.assertEqual(notice.call_args[0][3], "paused_plan")
 
     def test_catch_up_runs_once_not_backfills(self):
         self._schedule(next_run="2026-12-04T02:00:00+00:00")

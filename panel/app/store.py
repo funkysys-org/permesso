@@ -542,7 +542,8 @@ class Store:
 
     def mark_schedule(self, schedule_id: str, status: str,
                       last_run_at: str | None = None,
-                      enabled: bool | None = None) -> None:
+                      enabled: bool | None = None,
+                      next_run_at: str | None = None) -> None:
         sets = ["last_status=?"]
         params: list = [status]
         if last_run_at is not None:
@@ -551,6 +552,9 @@ class Store:
         if enabled is not None:
             sets.append("enabled=?")
             params.append(1 if enabled else 0)
+        if next_run_at is not None:
+            sets.append("next_run_at=?")
+            params.append(next_run_at)
         params.append(schedule_id)
         self.x(f"UPDATE schedules SET {','.join(sets)} WHERE id=?",
                tuple(params))

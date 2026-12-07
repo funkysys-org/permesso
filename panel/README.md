@@ -131,12 +131,15 @@ quindi anche per le scansioni schedulate.
 
 Piani: `free` solo scansioni manuali; `base` schedulazione
 settimanale; `pro` e `pilot` giornaliera/settimanale/mensile. La UI
-mostra la stima di scansioni/mese e la quota del piano. Se la quota è
-esaurita la run viene saltata senza accodare scansioni; se il
-consenso manca/scade o il piano non include più la cadenza, la
-schedulazione va in pausa con esito visibile. Dopo un downtime il
-worker esegue al massimo un recupero, mai il backfill. Le
-schedulazioni seguono il ciclo di vita di target e tenant (cascade).
+mostra la stima di scansioni/mese e la quota del piano. Se al momento
+della run c'è già una scansione attiva, la schedulazione riprova dopo
+5 minuti invece di saltare allo slot successivo. Se la quota è
+esaurita, il consenso manca/scade o il piano non include più la
+cadenza, la schedulazione va in pausa e i tenant users ricevono una
+notifica e-mail (SMTP) con motivo e link alla pagina del target.
+Dopo un downtime il worker esegue al massimo un recupero, mai il
+backfill. Le schedulazioni seguono il ciclo di vita di target e
+tenant (cascade).
 
 Anche le scansioni manuali controllano la scadenza dell'artefatto:
 la pagina target mostra il badge "autorizzazione scaduta" con la

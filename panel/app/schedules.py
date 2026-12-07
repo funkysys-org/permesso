@@ -18,6 +18,7 @@ CADENCE_LABELS = {
     "monthly": "Mensile",
 }
 ESTIMATED_MONTHLY = {"daily": 30, "weekly": 4, "monthly": 1}
+RETRY_ACTIVE_MINUTES = 5
 WEEKDAYS = (
     (0, "Lunedì"), (1, "Martedì"), (2, "Mercoledì"),
     (3, "Giovedì"), (4, "Venerdì"), (5, "Sabato"),
