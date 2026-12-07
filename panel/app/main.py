@@ -1,11 +1,13 @@
 """permesso platform — multitenant scan interface (Phase A: invited pilots).
 
-No public signup, no billing: tenants and users are created by the
-platform admin. Scans run through the real permesso CLI with the
-consent-authority artifacts — the platform orchestrates, the gate decides.
+No public signup: tenants and users are created by the platform
+admin. Scans run through the real permesso CLI with the consent-
+authority artifacts — the platform orchestrates, the gate decides.
+Billing is Stripe Checkout + webhook when configured.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import time
@@ -16,6 +18,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from . import billing
 from . import consent_state
 from . import nullaosta_client
 from . import plans as plan_registry
@@ -46,6 +49,25 @@ class Settings:
     admin_password: str = ""
     scan_adapters: str = "passive,wordpress,testssl"
     scan_timeout: int = 900             # testssl + nuclei can stack up
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_base: str = ""
+    stripe_price_pro: str = ""
+    billing_success_url: str = ""
+    billing_cancel_url: str = ""
+
+    @property
+    def billing_enabled(self) -> bool:
+        return bool(self.stripe_secret_key and self.stripe_webhook_secret
+                    and self.stripe_price_base and self.stripe_price_pro)
+
+    def price_for_plan(self, plan: str) -> str:
+        return {"base": self.stripe_price_base,
+                "pro": self.stripe_price_pro}.get(plan, "")
+
+    def plan_for_price(self, price_id: str) -> str | None:
+        return {self.stripe_price_base: "base",
+                self.stripe_price_pro: "pro"}.get(price_id or "")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -60,6 +82,13 @@ class Settings:
             scan_adapters=os.environ.get("SCAN_ADAPTERS",
                                          "passive,wordpress,testssl"),
             scan_timeout=int(os.environ.get("SCAN_TIMEOUT", "900")),
+            stripe_secret_key=os.environ.get("STRIPE_SECRET_KEY", ""),
+            stripe_webhook_secret=os.environ.get(
+                "STRIPE_WEBHOOK_SECRET", ""),
+            stripe_price_base=os.environ.get("STRIPE_PRICE_BASE", ""),
+            stripe_price_pro=os.environ.get("STRIPE_PRICE_PRO", ""),
+            billing_success_url=os.environ.get("BILLING_SUCCESS_URL", ""),
+            billing_cancel_url=os.environ.get("BILLING_CANCEL_URL", ""),
         )
 
 
@@ -157,6 +186,12 @@ def create_app(settings: Settings | None = None,
         user = require_user(request)
         if not user["tenant_id"]:
             raise HTTPException(403, "platform admins use /admin")
+        return user
+
+    def require_tenant_admin(request: Request):
+        user = require_tenant_user(request)
+        if user["role"] != "admin":
+            raise HTTPException(403)
         return user
 
     def require_platform(request: Request):
@@ -757,6 +792,141 @@ def create_app(settings: Settings | None = None,
         return RedirectResponse(f"/scans/{sid}?m=Scansione+importata",
                                 status_code=303)
 
+    # ---- billing -------------------------------------------------------
+    def _billing_tenant_for_object(obj):
+        customer = obj.get("customer")
+        row = store.tenant_by_billing_customer(customer) if customer else None
+        if row:
+            return row
+        meta = obj.get("metadata") or {}
+        tid = meta.get("tenant_id") or obj.get("client_reference_id")
+        return store.tenant(tid) if tid else None
+
+    def _iso_epoch(value):
+        try:
+            return dt.datetime.fromtimestamp(
+                int(value), dt.timezone.utc).isoformat(timespec="seconds")
+        except (TypeError, ValueError, OSError):
+            return None
+
+    @app.get("/billing", response_class=HTMLResponse)
+    def billing_page(request: Request):
+        user = require_tenant_admin(request)
+        tenant = store.tenant(user["tenant_id"])
+        current = plan_registry.plan_for(tenant["plan"]) or \
+            plan_registry.plan_for("free")
+        return page(request, "billing.html",
+                    current=current,
+                    billing=store.billing_for_tenant(tenant["id"]),
+                    plans=[plan_registry.plan_for(k)
+                           for k in ("free", "base", "pro")],
+                    billing_enabled=settings.billing_enabled)
+
+    @app.post("/billing/checkout")
+    def billing_checkout(request: Request, plan: str = Form(...)):
+        user = require_tenant_admin(request)
+        if plan not in ("base", "pro"):
+            return RedirectResponse("/billing?m=Piano+non+valido",
+                                    status_code=303)
+        if not settings.billing_enabled:
+            return RedirectResponse("/billing?m=Billing+non+configurato",
+                                    status_code=303)
+        existing = store.billing_for_tenant(user["tenant_id"])
+        if existing and existing["status"] in (
+                "active", "trialing", "past_due"):
+            return RedirectResponse(
+                "/billing?m=Gestisci+l'abbonamento+dal+portale",
+                status_code=303)
+        success = settings.billing_success_url or \
+            f"{settings.base_url}/billing?m=Checkout+completato"
+        cancel = settings.billing_cancel_url or \
+            f"{settings.base_url}/billing?m=Checkout+annullato"
+        try:
+            url = billing.create_checkout_session(
+                secret_key=settings.stripe_secret_key,
+                price_id=settings.price_for_plan(plan),
+                plan=plan, tenant_id=user["tenant_id"],
+                customer_email=user["email"],
+                success_url=success, cancel_url=cancel,
+                customer_id=(existing["customer_id"] if existing else None))
+        except billing.BillingError as exc:
+            return RedirectResponse(
+                f"/billing?m={str(exc)[:120]}", status_code=303)
+        return RedirectResponse(url, status_code=303)
+
+    @app.post("/billing/portal")
+    def billing_portal(request: Request):
+        user = require_tenant_admin(request)
+        row = store.billing_for_tenant(user["tenant_id"])
+        if not row or not row["customer_id"]:
+            return RedirectResponse(
+                "/billing?m=Nessun+cliente+Stripe+collegato",
+                status_code=303)
+        try:
+            url = billing.create_portal_session(
+                settings.stripe_secret_key, row["customer_id"],
+                f"{settings.base_url}/billing")
+        except billing.BillingError as exc:
+            return RedirectResponse(
+                f"/billing?m={str(exc)[:120]}", status_code=303)
+        return RedirectResponse(url, status_code=303)
+
+    @app.post("/billing/webhook")
+    async def billing_webhook(request: Request):
+        payload = await request.body()
+        sig = request.headers.get("stripe-signature", "")
+        if not billing.verify_webhook(
+                payload, sig, settings.stripe_webhook_secret):
+            raise HTTPException(400, "invalid signature")
+        try:
+            event = json.loads(payload)
+        except ValueError:
+            raise HTTPException(400, "invalid payload")
+        eid = event.get("id")
+        etype = event.get("type", "")
+        if not eid:
+            raise HTTPException(400, "missing event id")
+        if store.billing_event_seen(eid):
+            return {"ok": True, "duplicate": True}
+        obj = (event.get("data") or {}).get("object") or {}
+        if etype == "checkout.session.completed":
+            meta = obj.get("metadata") or {}
+            tid = obj.get("client_reference_id") or meta.get("tenant_id")
+            plan = meta.get("plan")
+            if tid and plan in ("base", "pro"):
+                store.upsert_billing(
+                    tid, customer_id=obj.get("customer"),
+                    subscription_id=obj.get("subscription"),
+                    price_id=(meta.get("price_id") or None),
+                    status="active")
+                store.set_tenant_plan(tid, plan)
+        elif etype in ("customer.subscription.updated",
+                       "customer.subscription.deleted"):
+            tenant = _billing_tenant_for_object(obj)
+            if tenant:
+                status = obj.get("status") or ""
+                price_id = ""
+                try:
+                    price_id = obj["items"]["data"][0]["price"]["id"]
+                except (KeyError, IndexError, TypeError):
+                    pass
+                plan = settings.plan_for_price(price_id) or \
+                    (obj.get("metadata") or {}).get("plan")
+                if etype.endswith("deleted") or status in (
+                        "canceled", "unpaid", "incomplete_expired"):
+                    plan = "free"
+                elif status not in ("active", "trialing", "past_due"):
+                    plan = None
+                store.upsert_billing(
+                    tenant["id"], subscription_id=obj.get("id"),
+                    price_id=price_id or None, status=status,
+                    current_period_end=_iso_epoch(
+                        obj.get("current_period_end")))
+                if plan:
+                    store.set_tenant_plan(tenant["id"], plan)
+        store.record_billing_event(eid, etype)
+        return {"ok": True}
+
     # ---- platform admin ------------------------------------------------
     @app.get("/admin", response_class=HTMLResponse)
     def admin_page(request: Request):
@@ -901,6 +1071,10 @@ def create_app(settings: Settings | None = None,
             return RedirectResponse(
                 "/admin?m=Tenant+con+scansioni+in+corso:+attendi",
                 status_code=303)
+        if result == "billing_active":
+            return RedirectResponse(
+                "/admin?m=Tenant+con+abbonamento+attivo:+"
+                "annulla+prima+il+billing", status_code=303)
         return RedirectResponse("/admin?m=Tenant+eliminato",
                                 status_code=303)
 

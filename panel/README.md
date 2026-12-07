@@ -3,8 +3,9 @@
 Il pannello che fa girare **permesso** per tenant pilota (agenzie o
 clienti diretti): login invitato, target, consenso via **nullaosta**,
 scansioni on-demand con il CLI vero, report nel viewer, alert email su
-nuovi rilievi gravi. Niente registrazione pubblica, niente billing
-(fase A). Ogni scansione gira con l'autorizzazione firmata —
+nuovi rilievi gravi. Niente registrazione pubblica; billing Stripe
+opzionale (Checkout + webhook). Ogni scansione gira con
+l'autorizzazione firmata —
 **il platform non può falsificare un consenso più di quanto possa farlo
 permesso**: la chiave privata resta su nullaosta.
 
@@ -158,6 +159,32 @@ Al boot il panel recupera anche le scansioni orfane: una riga rimasta
 restano in coda e verranno eseguite). Questo evita che una scansione
 interrotta da un riavvio blocchi per sempre schedulazione ed
 eliminazione del target.
+
+## Billing (Stripe, opzionale)
+
+Il panel non vede mai carte: usa **Stripe Checkout** e il **Customer
+Portal** hosted. Il webhook firmato è la fonte di verità e scrive il
+piano nel registro del tenant.
+
+Configurazione in `panel/.env`:
+
+- `STRIPE_SECRET_KEY` e `STRIPE_WEBHOOK_SECRET`;
+- `STRIPE_PRICE_BASE` / `STRIPE_PRICE_PRO` (Price ID Stripe dei due
+  abbonamenti);
+- `BILLING_SUCCESS_URL` / `BILLING_CANCEL_URL` (opzionali, default
+  `BASE_URL/billing`).
+
+Nel dashboard Stripe configura il webhook verso
+`https://permesso.funkysys.org/billing/webhook` con gli eventi
+`checkout.session.completed`, `customer.subscription.updated`,
+`customer.subscription.deleted`. Parti in **test mode**.
+
+Flusso: admin del tenant → **/billing** → Checkout → pagamento →
+webhook che attiva `base`/`pro`; cambio piano e cancellazione dal
+Customer Portal; `customer.subscription.deleted` riporta il tenant a
+`free`. Gli eventi sono idempotenti (dedup per event id). Un tenant
+con abbonamento attivo non è eliminabile finché il billing non è
+annullato.
 
 ## Lynis: audit del server, lanciato dal cliente
 

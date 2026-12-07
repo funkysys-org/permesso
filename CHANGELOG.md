@@ -61,6 +61,15 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: Stripe billing (Checkout + webhook).** Hosted Checkout and
+  Customer Portal; no card data touches the panel. The signed webhook
+  is the source of truth: `checkout.session.completed` activates
+  base/pro, subscription updates change the plan, deletion returns
+  the tenant to `free`. Events are idempotent; tenants with an active
+  subscription cannot be deleted until billing is cancelled. Prices
+  and limits come from the plan registry; Stripe keys/price IDs are
+  env-only.
+
 - **panel: schedule event history.** Every schedule transition
   (queued, retry, pauses, notifications, scan done/failed, saved/off)
   is recorded in `schedule_events` and shown in the target's

@@ -45,6 +45,9 @@ code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;f
 {% if user %}
 <nav class="nav">
   <a href="/" class="{{ 'on' if request.url.path == '/' or request.url.path.startswith('/targets') or request.url.path.startswith('/scans') else '' }}">Target</a>
+  {% if user.role == 'admin' %}
+  <a href="/billing" class="{{ 'on' if request.url.path.startswith('/billing') else '' }}">Piano</a>
+  {% endif %}
   {% if user.role == 'platform' %}
   <span class="nav-sep">Piattaforma</span>
   <a href="/admin" class="{{ 'on' if request.url.path == '/admin' else '' }}">Tenant</a>

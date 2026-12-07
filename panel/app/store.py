@@ -101,6 +101,20 @@ CREATE TABLE IF NOT EXISTS schedule_events (
 );
 CREATE INDEX IF NOT EXISTS idx_schedule_events_target
     ON schedule_events(tenant_id, target_id, ts);
+CREATE TABLE IF NOT EXISTS billing_customers (
+    tenant_id TEXT PRIMARY KEY,
+    customer_id TEXT,
+    subscription_id TEXT,
+    price_id TEXT,
+    status TEXT,
+    current_period_end TEXT,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS billing_events (
+    id TEXT PRIMARY KEY,
+    type TEXT NOT NULL,
+    received_at TEXT NOT NULL
+);
 """
 
 
@@ -208,6 +222,12 @@ class Store:
                 (tenant_id,)).fetchone()
             if busy:
                 return "busy"
+            billing = self.db.execute(
+                "SELECT status FROM billing_customers WHERE tenant_id=?",
+                (tenant_id,)).fetchone()
+            if billing and billing["status"] in (
+                    "active", "trialing", "past_due"):
+                return "billing_active"
             uids = [r["id"] for r in self.db.execute(
                 "SELECT id FROM users WHERE tenant_id=?",
                 (tenant_id,)).fetchall()]
@@ -223,6 +243,8 @@ class Store:
             self.db.execute("DELETE FROM schedules WHERE tenant_id=?",
                             (tenant_id,))
             self.db.execute("DELETE FROM schedule_events WHERE tenant_id=?",
+                            (tenant_id,))
+            self.db.execute("DELETE FROM billing_customers WHERE tenant_id=?",
                             (tenant_id,))
             self.db.execute("DELETE FROM targets WHERE tenant_id=?",
                             (tenant_id,))
@@ -615,6 +637,54 @@ class Store:
             "SELECT * FROM schedule_events WHERE tenant_id=? AND target_id=?"
             " ORDER BY ts DESC, rowid DESC LIMIT ?",
             (tenant_id, target_id, int(limit))).fetchall()
+
+    # -- billing ----------------------------------------------------------
+    def billing_for_tenant(self, tenant_id: str):
+        return self.x("SELECT * FROM billing_customers WHERE tenant_id=?",
+                      (tenant_id,)).fetchone()
+
+    def tenant_by_billing_customer(self, customer_id: str):
+        return self.x(
+            "SELECT t.* FROM tenants t JOIN billing_customers b"
+            " ON b.tenant_id=t.id WHERE b.customer_id=?",
+            (customer_id,)).fetchone()
+
+    def upsert_billing(self, tenant_id: str,
+                       customer_id: str | None = None,
+                       subscription_id: str | None = None,
+                       price_id: str | None = None,
+                       status: str | None = None,
+                       current_period_end: str | None = None) -> None:
+        self.x(
+            "INSERT INTO billing_customers (tenant_id,customer_id,"
+            " subscription_id,price_id,status,current_period_end,updated_at)"
+            " VALUES (?,?,?,?,?,?,?)"
+            " ON CONFLICT(tenant_id) DO UPDATE SET"
+            " customer_id=COALESCE(excluded.customer_id,"
+            "   billing_customers.customer_id),"
+            " subscription_id=COALESCE(excluded.subscription_id,"
+            "   billing_customers.subscription_id),"
+            " price_id=COALESCE(excluded.price_id,"
+            "   billing_customers.price_id),"
+            " status=COALESCE(excluded.status, billing_customers.status),"
+            " current_period_end=COALESCE(excluded.current_period_end,"
+            "   billing_customers.current_period_end),"
+            " updated_at=excluded.updated_at",
+            (tenant_id, customer_id, subscription_id, price_id, status,
+             current_period_end, utcnow()))
+
+    def billing_event_seen(self, event_id: str) -> bool:
+        return self.x("SELECT 1 FROM billing_events WHERE id=?",
+                      (event_id,)).fetchone() is not None
+
+    def record_billing_event(self, event_id: str, event_type: str) -> None:
+        self.x("INSERT OR IGNORE INTO billing_events (id,type,received_at)"
+               " VALUES (?,?,?)", (event_id, event_type, utcnow()))
+
+    def recent_billing_events(self, limit: int = 20):
+        return self.x(
+            "SELECT * FROM billing_events ORDER BY received_at DESC,"
+            " rowid DESC LIMIT ?", (int(limit),)).fetchall()
 
     def next_queued_scan(self):
         with self._lock:
