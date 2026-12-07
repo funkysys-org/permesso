@@ -10,6 +10,11 @@ header h1{font-size:1.05rem;margin:0;font-weight:600}
 header .spacer{flex:1}
 header form{margin:0}
 header button{background:transparent;color:#c9d6e5;border:1px solid #3d5a7a;border-radius:6px;padding:5px 12px;cursor:pointer}
+.nav{background:#0f1f31;padding:0 22px;display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.nav a{color:#c9d6e5;text-decoration:none;padding:10px 14px;font-size:.9rem;border-bottom:2px solid transparent}
+.nav a:hover{color:#fff;background:#14273d}
+.nav a.on{color:#fff;border-bottom-color:#2EE6A6;font-weight:600}
+.nav .nav-sep{color:#7d93ab;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;margin:0 8px 0 16px}
 main{max-width:960px;margin:26px auto;padding:0 18px}
 .card{background:#fff;border:1px solid #dbe3ec;border-radius:10px;padding:18px 22px;margin:14px 0}
 h2{font-size:1.05rem;margin:2px 0 12px}
@@ -32,10 +37,19 @@ code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;f
 {% if user %}<span class="muted" style="color:#9db2c8">{{ tenant.name }} · {{ user.email }}</span>{% endif %}
 <div class="spacer"></div>
 {% if user %}
-{% if user.role == 'platform' %}<a class="btn sec" href="/admin">Admin</a>{% endif %}
 <form method="post" action="/logout"><button class="sec">Esci</button></form>
 {% endif %}
 </header>
+{% if user %}
+<nav class="nav">
+  <a href="/" class="{{ 'on' if request.url.path == '/' or request.url.path.startswith('/targets') or request.url.path.startswith('/scans') else '' }}">Target</a>
+  {% if user.role == 'platform' %}
+  <span class="nav-sep">Piattaforma</span>
+  <a href="/admin" class="{{ 'on' if request.url.path == '/admin' else '' }}">Tenant</a>
+  <a href="/admin/audit" class="{{ 'on' if request.url.path.startswith('/admin/audit') else '' }}">Audit</a>
+  {% endif %}
+</nav>
+{% endif %}
 <main>
 {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
 {% block body %}{% endblock %}
