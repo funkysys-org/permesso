@@ -61,6 +61,14 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: plans become commercial tiers.** The `Plan` registry now
+  carries price and limits: `free` €0 (1 target, 5 scans/month),
+  `base` €10 (5/50), `pro` €19 (20/200), `pilot` internal/unlimited.
+  New tenants default to `free`; existing tenants keep their plan.
+  Target creation and scan enqueue enforce the limits (Lynis imports
+  don't consume scan quota); `/admin` shows the price list and
+  `/` shows current usage.
+
 - **panel: subscription tiers.** `free` (passive, testssl), `base`
   (+ nuclei) and `pro` (+ wordpress) join `pilot` in the plan
   registry. Admin selectors, form validation and the worker's

@@ -6,6 +6,22 @@
 <p><a class="btn" href="/admin/audit">Registro di audit →</a></p>
 </div>
 
+<div class="card">
+<h2>Piani</h2>
+<table>
+<tr><th>Piano</th><th>Prezzo</th><th>Target max</th><th>Scansioni/mese</th><th>Strumenti</th></tr>
+{% for p in plan_catalog %}
+<tr>
+  <td><b>{{ p.key }}</b></td>
+  <td>{{ p.price_label }}</td>
+  <td>{{ p.max_targets if p.max_targets is not none else '∞' }}</td>
+  <td>{{ p.scans_per_month if p.scans_per_month is not none else '∞' }}</td>
+  <td class="muted">{{ p.adapters|join(', ') }}</td>
+</tr>
+{% endfor %}
+</table>
+</div>
+
 {% for t in tenants %}
 <div class="card">
 <h2>{{ t.name }} <span class="muted" style="font-weight:400">· creato {{ t.created_at[:10] }} · {{ t.n_targets }} target</span></h2>
@@ -13,7 +29,7 @@
   <form method="post" action="/admin/tenants/{{ t.id }}/plan" style="display:inline">
     <label style="display:inline">Piano</label>
     <select name="plan" onchange="this.form.submit()">
-      {% for p in plan_names %}<option value="{{ p }}" {% if p == t.plan %}selected{% endif %}>{{ p }}</option>{% endfor %}
+      {% for p in plan_catalog %}<option value="{{ p.key }}" {% if p.key == t.plan %}selected{% endif %}>{{ p.key }} — {{ p.price_label }}</option>{% endfor %}
     </select>
   </form>
   <form method="post" action="/admin/tenants/{{ t.id }}/rename" style="display:inline">
@@ -57,9 +73,9 @@
 <form method="post" action="/admin/tenants">
   <label>Nuovo tenant (agenzia o cliente pilota)</label>
   <input name="name" required placeholder="es. Studio Rossi" style="width:50%">
-  <label>Piano (strumenti sbloccati)</label>
+  <label>Piano (strumenti e limiti)</label>
   <select name="plan">
-    {% for p in plan_names %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+    {% for p in plan_catalog %}<option value="{{ p.key }}" {% if p.key == 'free' %}selected{% endif %}>{{ p.key }} — {{ p.price_label }}</option>{% endfor %}
   </select>
   <p><button type="submit">Crea tenant</button></p>
 </form>

@@ -1,34 +1,72 @@
-"""Subscription plans: which scan tools a tenant may use.
+"""Subscription plans: adapters, price and usage limits.
 
-The registry is the single source of truth for plan → adapters. Tier
-names, prices and what each tier unlocks are the owner's business
+The registry is the single source of truth for what a tenant's plan
+unlocks. Tier names, prices and limits are the owner's business
 decisions; when billing lands, the checkout writes the plan here.
-Until then every tenant is 'pilot' (all tools).
+Until then every new tenant starts on 'free' (existing tenants keep
+whatever plan they had).
 
-Fail-closed by design: an unknown/renamed plan grants the minimal set
-(passive only) — a typo'd plan degrades visibly and safely, never
-fail-opens extra tools.
+Fail-closed by design: an unknown/renamed plan grants the minimal
+adapter set (passive only) and the free-tier limits — a typo'd plan
+degrades visibly and safely, never fail-opens extra tools or quota.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 ALL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei", "ssh_audit")
 
-# plan -> tools unlocked. 'pilot' = every tool the panel ships.
-# Tiers are owner-defined; adding one here makes it appear in the admin
-# selectors and is enforced by UI, form validation and worker clamp.
-PLANS: dict[str, tuple[str, ...]] = {
-    "free": ("passive", "testssl"),
-    "base": ("passive", "testssl", "nuclei"),
-    "pro": ("passive", "wordpress", "testssl", "nuclei"),
-    "pilot": ALL_ADAPTERS,
+
+@dataclass(frozen=True)
+class Plan:
+    key: str
+    adapters: tuple[str, ...]
+    price_eur_month: int | None       # None = internal / not for sale
+    max_targets: int | None           # None = unlimited
+    scans_per_month: int | None       # None = unlimited
+
+    @property
+    def price_label(self) -> str:
+        if self.price_eur_month is None:
+            return "interno"
+        if self.price_eur_month == 0:
+            return "€0"
+        return f"€{self.price_eur_month}/mese"
+
+
+# plan -> tools + limits. 'pilot' = every tool, unlimited, internal.
+PLANS: dict[str, Plan] = {
+    "free": Plan("free", ("passive", "testssl"), 0, 1, 5),
+    "base": Plan("base", ("passive", "testssl", "nuclei"), 10, 5, 50),
+    "pro": Plan("pro", ("passive", "wordpress", "testssl", "nuclei"),
+                19, 20, 200),
+    "pilot": Plan("pilot", ALL_ADAPTERS, None, None, None),
 }
 
 MINIMAL = ("passive",)
 
 
+def plan_for(plan: str | None) -> Plan | None:
+    return PLANS.get(plan or "")
+
+
 def allowed_for(plan: str | None) -> tuple[str, ...]:
     """Adapters the plan unlocks; unknown plans degrade fail-closed."""
-    return PLANS.get(plan or "", MINIMAL) or MINIMAL
+    found = plan_for(plan)
+    return found.adapters if found else MINIMAL
+
+
+def limits_for(plan: str | None) -> tuple[int | None, int | None]:
+    """(max_targets, scans_per_month); unknown plans get free limits."""
+    found = plan_for(plan)
+    if found is None:
+        found = PLANS["free"]
+    return found.max_targets, found.scans_per_month
+
+
+def catalog() -> list[Plan]:
+    """Plans sorted by key, for admin display."""
+    return [PLANS[key] for key in sorted(PLANS)]
 
 
 def clamp(selected: str, plan: str | None) -> str:

@@ -159,10 +159,13 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(403)
         return user
 
+    def _tenant_plan_key(user):
+        tenant = store.tenant(user["tenant_id"])
+        return tenant["plan"] if tenant else None
+
     def _allowed_tools(user) -> tuple:
         """Adapters the user's tenant may use (plan-gated, fail-closed)."""
-        tenant = store.tenant(user["tenant_id"])
-        return plan_registry.allowed_for(tenant["plan"] if tenant else None)
+        return plan_registry.allowed_for(_tenant_plan_key(user))
 
     def page(request, template: str, status: int = 200, **extra):
         return _TEMPLATES.TemplateResponse(
@@ -229,17 +232,30 @@ def create_app(settings: Settings | None = None,
                          "last_scan": (last["created_at"][:16].replace("T", " ")
                                        if last else "—")})
         allowed = _allowed_tools(user)
+        plan_key = _tenant_plan_key(user)
+        max_targets, scan_limit = plan_registry.limits_for(plan_key)
         return page(request, "home.html", targets=rows,
                     panel_adapters=allowed,
                     default_adapters=[a for a in
                                       settings.scan_adapters.split(",")
-                                      if a in allowed])
+                                      if a in allowed],
+                    usage={"plan": plan_key or "—",
+                           "targets": len(rows),
+                           "max_targets": max_targets,
+                           "scans_month": store.scan_count_for_month(
+                               user["tenant_id"]),
+                           "scans_limit": scan_limit})
 
     @app.post("/targets")
     async def create_target(request: Request, host: str = Form(...),
                             label: str = Form(""),
                             ports: str = Form("80,443")):
         user = require_tenant_user(request)
+        max_targets, _ = plan_registry.limits_for(_tenant_plan_key(user))
+        if max_targets is not None and \
+                store.target_count(user["tenant_id"]) >= max_targets:
+            return RedirectResponse(
+                "/?m=Limite+target+del+piano+raggiunto", status_code=303)
         host = host.strip().lower().rstrip("/")
         if "://" in host:
             host = host.split("://", 1)[1]
@@ -516,6 +532,12 @@ def create_app(settings: Settings | None = None,
             return RedirectResponse(
                 f"/targets/{tid}?m=Serve+prima+un'+autorizzazione+valida",
                 status_code=303)
+        _, scan_limit = plan_registry.limits_for(_tenant_plan_key(user))
+        if scan_limit is not None and \
+                store.scan_count_for_month(user["tenant_id"]) >= scan_limit:
+            return RedirectResponse(
+                f"/targets/{tid}?m=Quota+scansioni+mensile+raggiunta",
+                status_code=303)
         sid = store.create_scan(user["tenant_id"], tid)
         if sid is None:
             # target deleted between the guard and the enqueue
@@ -644,7 +666,7 @@ def create_app(settings: Settings | None = None,
             })
         temp_pw=request.cookies.get("pp_tmpw", "")
         resp = page(request, "admin.html", tenants=tenants,
-                    plan_names=sorted(plan_registry.PLANS),
+                    plan_catalog=plan_registry.catalog(),
                     one_time_code=temp_pw)
         resp.headers["Cache-Control"] = "no-store"
         if temp_pw:
@@ -701,12 +723,12 @@ def create_app(settings: Settings | None = None,
 
     @app.post("/admin/tenants")
     def admin_create_tenant(request: Request, name: str = Form(...),
-                            plan: str = Form("pilot")):
+                            plan: str = Form("free")):
         user = require_user(request)
         if user["role"] != "platform":
             raise HTTPException(403)
         if plan not in plan_registry.PLANS:
-            plan = "pilot"
+            plan = "free"
         store.create_tenant(name.strip(), plan=plan)
         return RedirectResponse("/admin?m=Tenant+creato", status_code=303)
 

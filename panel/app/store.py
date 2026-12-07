@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS tenants (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     lang TEXT NOT NULL DEFAULT 'it',
-    plan TEXT NOT NULL DEFAULT 'pilot',   -- tool gate: plans.allowed_for()
+    plan TEXT NOT NULL DEFAULT 'free',   -- tool/limits gate: plans.py
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS users (
@@ -138,7 +138,7 @@ class Store:
 
     # -- tenants / users ------------------------------------------------
     def create_tenant(self, name: str, lang: str = "it",
-                      plan: str = "pilot") -> str:
+                      plan: str = "free") -> str:
         tid = new_id()
         self.x("INSERT INTO tenants (id,name,lang,plan,created_at)"
                " VALUES (?,?,?,?,?)",
@@ -341,6 +341,10 @@ class Store:
         return self.x("SELECT * FROM targets WHERE tenant_id=? ORDER BY created_at",
                       (tenant_id,)).fetchall()
 
+    def target_count(self, tenant_id: str) -> int:
+        return self.x("SELECT COUNT(*) AS n FROM targets WHERE tenant_id=?",
+                      (tenant_id,)).fetchone()["n"]
+
     def target(self, tenant_id: str, target_id: str):
         return self.x("SELECT * FROM targets WHERE tenant_id=? AND id=?",
                       (tenant_id, target_id)).fetchone()
@@ -430,6 +434,15 @@ class Store:
                 (sid, tenant_id, target_id, utcnow()))
             self.db.commit()
             return sid
+
+    def scan_count_for_month(self, tenant_id: str,
+                             ym: str | None = None) -> int:
+        """Scans queued in a UTC calendar month (default: current)."""
+        ym = ym or utcnow()[:7]
+        return self.x(
+            "SELECT COUNT(*) AS n FROM scans WHERE tenant_id=?"
+            " AND origin='worker' AND substr(created_at,1,7)=?",
+            (tenant_id, ym)).fetchone()["n"]
 
     def next_queued_scan(self):
         with self._lock:

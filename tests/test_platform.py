@@ -107,7 +107,8 @@ class PlatformFlowTest(unittest.TestCase):
         r = c.post("/login", data={"email": ADMIN, "password": "boot-secret"},
                    follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/admin"
-        r = c.post("/admin/tenants", data={"name": "Agenzia Pilota"},
+        r = c.post("/admin/tenants", data={"name": "Agenzia Pilota",
+                                          "plan": "pilot"},
                    follow_redirects=False)
         assert r.status_code == 303
         tid = self.store.tenants()[0]["id"]
@@ -518,7 +519,8 @@ class PlatformFlowTest(unittest.TestCase):
                    follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         tid = self.store.tenants()[0]["id"]
-        self.assertEqual(self.store.tenant(tid)["plan"], "pilot")
+        self.store.set_tenant_plan(tid, "free")
+        self.assertEqual(self.store.tenant(tid)["plan"], "free")
         r = c.post(f"/admin/tenants/{tid}/plan", data={"plan": "pilot"},
                    follow_redirects=False)
         self.assertEqual(r.status_code, 303)
@@ -527,12 +529,12 @@ class PlatformFlowTest(unittest.TestCase):
                    follow_redirects=False)
         self.assertIn("Piano+sconosciuto", r.headers["location"])
         self.assertEqual(self.store.tenant(tid)["plan"], "pilot")
-        # creation with plan select works (defaults pilot; unknown → pilot)
+        # creation with plan select works (defaults free; unknown → free)
         r = c.post("/admin/tenants", data={"name": "Tier Due",
                                           "plan": "bogus"},
                    follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        self.assertEqual(self.store.tenants()[1]["plan"], "pilot")
+        self.assertEqual(self.store.tenants()[1]["plan"], "free")
 
     def test_lynis_import_flow(self):
         """The lynis flow: help page names the host, a valid upload

@@ -96,25 +96,29 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
 - backup di `./data/` (db platform); la chiave di nullaosta resta un
   problema di nullaosta (`service/`)
 
-## Piani e sblocco strumenti (monetizzazione)
+## Piani, prezzi e limiti (monetizzazione)
 
 La selezione per-target È il listino: ogni piano (`panel/app/plans.py`,
-registro `PLANS`) dichiara quali adapter sblocca — più si paga, più
-strumenti compaiono tra le checkbox del tenant. Tier attuali: `free`
-(passive, testssl), `base` (+ nuclei), `pro` (+ wordpress) e `pilot`
-(tutti gli strumenti; resta il default dei nuovi tenant finché il
-billing non scriverà il piano pagato). I tier futuri sono voci del
-dizionario; il billing (fase B) si limiterà a scrivere lì il piano
-pagato.
+registro `PLANS`) dichiara adapter, prezzo e limiti. Tier attuali:
+`free` (€0: passive, testssl; 1 target, 5 scansioni/mese), `base`
+(€10/mese: + nuclei; 5 target, 50 scansioni/mese), `pro` (€19/mese:
++ wordpress; 20 target, 200 scansioni/mese) e `pilot` (interno:
+tutti gli strumenti, limiti illimitati). I nuovi tenant partono da
+`free`; i tenant esistenti conservano il piano che avevano. I prezzi
+sono metadati mostrati in /admin; il billing (fase B) si limiterà a
+scrivere qui il piano pagato.
 
-Tre livelli di enforcement: la UI offre solo gli strumenti del piano;
-le form **rifiutano** esplicitamente strumenti fuori piano (mai filtro
+Enforcement: la UI offre solo gli strumenti del piano; le form
+**rifiutano** esplicitamente strumenti fuori piano (mai filtro
 silenzioso: "Strumenti non inclusi nel tuo piano: wordpress"); il
-worker **clampa** a scan-time la selezione archiviata sul piano corrente
-(difesa in profondità: un downgrade non può lasciare attivi tool non
-più pagati). **Fail-closed**: un piano sconosciuto/errato degrada al set
-minimo (solo passive) — mai il contrario. L'admin cambia piano a un
-tenant esistente dalla tabella /admin.
+worker **clampa** a scan-time la selezione archiviata sul piano
+corrente (difesa in profondità: un downgrade non può lasciare attivi
+tool non più pagati). I limiti di target e di scansioni/mese bloccano
+rispettivamente la creazione di nuovi target e l'accodamento delle
+scansioni; gli import Lynis non consumano quota. **Fail-closed**: un
+piano sconosciuto/errato degrada al set minimo (solo passive) e ai
+limiti free — mai il contrario. L'admin cambia piano a un tenant
+esistente dalla tabella /admin.
 
 ## Lynis: audit del server, lanciato dal cliente
 

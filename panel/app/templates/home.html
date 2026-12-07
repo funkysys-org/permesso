@@ -3,6 +3,7 @@
 {% block body %}
 <div class="card">
 <h2>I tuoi target</h2>
+<p class="muted">Piano <b>{{ usage.plan }}</b> · target {{ usage.targets }}/{{ usage.max_targets if usage.max_targets is not none else '∞' }} · scansioni questo mese {{ usage.scans_month }}/{{ usage.scans_limit if usage.scans_limit is not none else '∞' }}</p>
 {% if targets %}
 <table>
 <tr><th>Host</th><th>Etichetta</th><th>Porte</th><th>Consenso</th><th>Ultima scansione</th><th></th></tr>
