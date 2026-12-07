@@ -24,6 +24,8 @@ log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
 command -v python3 >/dev/null || die "python3 not found"
+[[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || die \
+  "PERMESSO_BACKUP_RETENTION must be a positive integer (got '$KEEP')"
 [[ -d "$ROOT/panel/data" ]]   || die "missing $ROOT/panel/data"
 [[ -d "$ROOT/service/data" ]] || die "missing $ROOT/service/data"
 mkdir -p "$DEST"
@@ -39,7 +41,9 @@ snapshot_dir() {  # $1 = source data dir, $2 = destination
 }
 
 snapshot_db() {  # $1 = source .db, $2 = destination .db
-  [[ -f "$1" ]] || return 0
+  # fail loud: a backup that silently lacks a database is worse than
+  # no backup (wrong PERMESSO_ROOT, vanished volume, ...)
+  [[ -f "$1" ]] || die "missing database: $1"
   python3 - "$1" "$2" <<'PY'
 import sqlite3, sys
 src, dst = sys.argv[1], sys.argv[2]
@@ -75,6 +79,6 @@ chmod 600 "$ARCHIVE"
 # rotate: keep the newest $KEEP archives
 find "$DEST" -maxdepth 1 -name 'permesso-*.tar.gz' -printf '%T@ %p\n' \
   | sort -nr | tail -n +"$((KEEP + 1))" | cut -d' ' -f2- \
-  | xargs -r rm -f
+  | xargs -r -d '\n' rm -f --
 
 log "OK $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), keeping $KEEP)"

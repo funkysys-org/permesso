@@ -54,6 +54,13 @@
   migration. Tested: DB/seed/manifest survive backup+restore,
   rotation keeps N, migration copies and refuses re-run.
 
+- **ops: review follow-ups (4 minors).** Backups now fail loud when
+  a database is missing; rotation rejects `KEEP<1` and handles
+  whitespace in the backup dir path; the legacy migration writes to
+  a temp file and renames atomically (a crash can't leave a torn DB
+  at the final path). `ops/test_ops.sh` covers all four edges plus
+  the happy path (10 checks, all green).
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped

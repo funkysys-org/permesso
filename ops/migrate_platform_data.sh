@@ -33,7 +33,12 @@ for db in "${dbs[@]}"; do
   base="$(basename "$db")"
   [[ -e "$TARGET/$base" ]] && die \
     "$TARGET/$base already exists — move it aside before migrating"
-  python3 - "$db" "$TARGET/$base" <<'PY'
+  # write to a temp name and rename atomically: a crash mid-backup
+  # must never leave a torn DB at the final path (the overwrite
+  # refusal would then protect the torn file)
+  tmp_db="$TARGET/.$base.tmp"
+  rm -f "$tmp_db"
+  python3 - "$db" "$tmp_db" <<'PY'
 import sqlite3, sys
 src, dst = sys.argv[1], sys.argv[2]
 s = sqlite3.connect(f"file:{src}?mode=ro", uri=True)
@@ -45,6 +50,7 @@ finally:
     d.close()
     s.close()
 PY
+  mv -f "$tmp_db" "$TARGET/$base"
   log "migrated $base"
 done
 
