@@ -146,6 +146,52 @@ class Store:
     def tenants(self):
         return self.x("SELECT * FROM tenants ORDER BY created_at").fetchall()
 
+    def rename_tenant(self, tenant_id: str, name: str) -> bool:
+        with self._lock:
+            row = self.db.execute("SELECT id FROM tenants WHERE id=?",
+                                  (tenant_id,)).fetchone()
+            if not row:
+                return False
+            self.db.execute("UPDATE tenants SET name=? WHERE id=?",
+                            (name, tenant_id))
+            self.db.commit()
+            return True
+
+    def delete_tenant(self, tenant_id: str) -> str:
+        """Delete a tenant and everything it owns (users, sessions,
+        targets, consents, scans). 'deleted' | 'not_found' | 'busy'
+        (a scan is queued/running — let it finish first)."""
+        with self._lock:
+            row = self.db.execute("SELECT id FROM tenants WHERE id=?",
+                                  (tenant_id,)).fetchone()
+            if not row:
+                return "not_found"
+            busy = self.db.execute(
+                "SELECT 1 FROM scans WHERE tenant_id=?"
+                " AND status IN ('queued','running') LIMIT 1",
+                (tenant_id,)).fetchone()
+            if busy:
+                return "busy"
+            uids = [r["id"] for r in self.db.execute(
+                "SELECT id FROM users WHERE tenant_id=?",
+                (tenant_id,)).fetchall()]
+            if uids:
+                marks = ",".join("?" * len(uids))
+                self.db.execute(
+                    f"DELETE FROM sessions WHERE user_id IN ({marks})",
+                    uids)
+            self.db.execute("DELETE FROM scans WHERE tenant_id=?",
+                            (tenant_id,))
+            self.db.execute("DELETE FROM consents WHERE tenant_id=?",
+                            (tenant_id,))
+            self.db.execute("DELETE FROM targets WHERE tenant_id=?",
+                            (tenant_id,))
+            self.db.execute("DELETE FROM users WHERE tenant_id=?",
+                            (tenant_id,))
+            self.db.execute("DELETE FROM tenants WHERE id=?", (tenant_id,))
+            self.db.commit()
+            return "deleted"
+
     def create_user(self, email: str, pw_hash: str, role: str,
                     tenant_id: str | None) -> str:
         uid = new_id()
@@ -164,6 +210,67 @@ class Store:
     def users_of_tenant(self, tenant_id: str):
         return self.x("SELECT * FROM users WHERE tenant_id=? ORDER BY created_at",
                       (tenant_id,)).fetchall()
+
+    def user(self, user_id: str):
+        return self.x("SELECT * FROM users WHERE id=?",
+                      (user_id,)).fetchone()
+
+    def update_user(self, user_id: str, email: str, role: str) -> str:
+        """'updated' | 'not_found' | 'forbidden' | 'email_taken' |
+        'bad_role'. Platform users are not tenant users: managing them
+        from the tenant admin surface would allow privilege changes
+        and lockouts, so they are refused."""
+        if role not in ("admin", "member"):
+            return "bad_role"
+        email = email.strip().lower()
+        with self._lock:
+            row = self.db.execute(
+                "SELECT id, role FROM users WHERE id=?",
+                (user_id,)).fetchone()
+            if not row:
+                return "not_found"
+            if row["role"] == "platform":
+                return "forbidden"
+            clash = self.db.execute(
+                "SELECT id FROM users WHERE email=? AND id != ?",
+                (email, user_id)).fetchone()
+            if clash:
+                return "email_taken"
+            self.db.execute("UPDATE users SET email=?, role=? WHERE id=?",
+                            (email, role, user_id))
+            self.db.commit()
+            return "updated"
+
+    def set_user_password(self, user_id: str, pw_hash: str) -> bool:
+        with self._lock:
+            cur = self.db.execute("UPDATE users SET pw_hash=? WHERE id=?",
+                                  (pw_hash, user_id))
+            self.db.commit()
+            return cur.rowcount > 0
+
+    def delete_user(self, user_id: str) -> str:
+        """'deleted' | 'not_found' | 'last_admin' (the tenant's only
+        admin — deleting it would lock the tenant out of its own
+        administration). Sessions go with the user."""
+        with self._lock:
+            row = self.db.execute("SELECT * FROM users WHERE id=?",
+                                  (user_id,)).fetchone()
+            if not row:
+                return "not_found"
+            if row["role"] == "platform":
+                return "forbidden"
+            if row["role"] == "admin" and row["tenant_id"]:
+                n = self.db.execute(
+                    "SELECT COUNT(*) AS n FROM users"
+                    " WHERE tenant_id=? AND role='admin'",
+                    (row["tenant_id"],)).fetchone()["n"]
+                if n <= 1:
+                    return "last_admin"
+            self.db.execute("DELETE FROM sessions WHERE user_id=?",
+                            (user_id,))
+            self.db.execute("DELETE FROM users WHERE id=?", (user_id,))
+            self.db.commit()
+            return "deleted"
 
     # -- sessions -------------------------------------------------------
     def create_session(self, user_id: str, days: int = 7) -> str:

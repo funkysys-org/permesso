@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import urllib.parse
 from dataclasses import dataclass
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -150,6 +151,12 @@ def create_app(settings: Settings | None = None,
         user = require_user(request)
         if not user["tenant_id"]:
             raise HTTPException(403, "platform admins use /admin")
+        return user
+
+    def require_platform(request: Request):
+        user = require_user(request)
+        if user["role"] != "platform":
+            raise HTTPException(403)
         return user
 
     def _allowed_tools(user) -> tuple:
@@ -542,6 +549,7 @@ def create_app(settings: Settings | None = None,
                 "created_at": t["created_at"], "plan": t["plan"],
                 "n_users": len(store.users_of_tenant(t["id"])),
                 "n_targets": len(store.targets(t["id"])),
+                "users": [dict(u) for u in store.users_of_tenant(t["id"])],
             })
         return page(request, "admin.html", tenants=tenants,
                     plan_names=sorted(plan_registry.PLANS),
@@ -636,6 +644,76 @@ def create_app(settings: Settings | None = None,
         return RedirectResponse(
             "/admin?pw=" + urllib.parse.quote(pw) + "&m=Utente+creato",
             status_code=303)
+
+    @app.post("/admin/tenants/{tenant_id}/rename")
+    def admin_rename_tenant(request: Request, tenant_id: str,
+                            name: str = Form(...)):
+        require_platform(request)
+        name = name.strip()
+        if not name:
+            return RedirectResponse("/admin?m=Nome+non+valido",
+                                    status_code=303)
+        if not store.rename_tenant(tenant_id, name):
+            raise HTTPException(404)
+        return RedirectResponse("/admin?m=Tenant+rinominato",
+                                status_code=303)
+
+    @app.post("/admin/tenants/{tenant_id}/delete")
+    def admin_delete_tenant(request: Request, tenant_id: str):
+        require_platform(request)
+        result = store.delete_tenant(tenant_id)
+        if result == "not_found":
+            raise HTTPException(404)
+        if result == "busy":
+            return RedirectResponse(
+                "/admin?m=Tenant+con+scansioni+in+corso:+attendi",
+                status_code=303)
+        return RedirectResponse("/admin?m=Tenant+eliminato",
+                                status_code=303)
+
+    @app.post("/admin/users/{user_id}/update")
+    def admin_update_user(request: Request, user_id: str,
+                          email: str = Form(...),
+                          role: str = Form(...)):
+        require_platform(request)
+        result = store.update_user(user_id, email, role)
+        if result == "not_found":
+            raise HTTPException(404)
+        if result == "forbidden":
+            raise HTTPException(403)
+        msg = {"updated": "Utente+aggiornato",
+               "email_taken": "Email+gi%C3%A0+presente",
+               "bad_role": "Ruolo+non+valido"}[result]
+        return RedirectResponse(f"/admin?m={msg}", status_code=303)
+
+    @app.post("/admin/users/{user_id}/password")
+    def admin_reset_user_password(request: Request, user_id: str):
+        require_platform(request)
+        target_user = store.user(user_id)
+        if not target_user:
+            raise HTTPException(404)
+        if target_user["role"] == "platform":
+            raise HTTPException(403)
+        pw = security.temp_password()
+        store.set_user_password(user_id, security.hash_password(pw))
+        return RedirectResponse(
+            "/admin?pw=" + urllib.parse.quote(pw)
+            + "&m=Password+reimpostata", status_code=303)
+
+    @app.post("/admin/users/{user_id}/delete")
+    def admin_delete_user(request: Request, user_id: str):
+        require_platform(request)
+        result = store.delete_user(user_id)
+        if result == "not_found":
+            raise HTTPException(404)
+        if result == "forbidden":
+            raise HTTPException(403)
+        if result == "last_admin":
+            return RedirectResponse(
+                "/admin?m=Impossibile+eliminare+l'ultimo+admin+del+tenant",
+                status_code=303)
+        return RedirectResponse("/admin?m=Utente+eliminato",
+                                status_code=303)
 
     if state["error"]:
         import logging

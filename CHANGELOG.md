@@ -27,6 +27,15 @@
   instead of an orphan row). Orphan scans are invisible in the
   platform view (the INNER JOIN on targets) — pinned by a test.
 
+- **panel: admin CRUD for tenants and users.** Tenant cards gain
+  rename and delete (one transaction cascades users, sessions,
+  targets, consents, scans; blocked while scans are active). User
+  rows gain email/role edit, one-time password reset and delete
+  (sessions removed with the user). Guards: the last admin of a
+  tenant cannot be deleted; platform users are not manageable from
+  the tenant admin surface (403 — no privilege changes or lockouts);
+  duplicate emails refused.
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped

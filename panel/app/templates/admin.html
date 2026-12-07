@@ -4,26 +4,56 @@
 <div class="card">
 <h2>Tenant</h2>
 <p><a class="btn" href="/admin/audit">Registro di audit →</a></p>
-<table>
-<tr><th>Nome</th><th>Piano</th><th>Creato</th><th>Utenti</th><th>Target</th></tr>
+</div>
+
 {% for t in tenants %}
-<tr>
-  <td><b>{{ t.name }}</b></td>
-  <td>
-    <form method="post" action="/admin/tenants/{{ t.id }}/plan"
-          style="display:inline">
-      <select name="plan" onchange="this.form.submit()">
-        {% for p in plan_names %}
-        <option value="{{ p }}" {% if p == t.plan %}selected{% endif %}>{{ p }}</option>
-        {% endfor %}
-      </select>
-    </form>
-  </td>
-  <td class="muted">{{ t.created_at[:10] }}</td>
-  <td>{{ t.n_users }}</td><td>{{ t.n_targets }}</td>
-</tr>
+<div class="card">
+<h2>{{ t.name }} <span class="muted" style="font-weight:400">· creato {{ t.created_at[:10] }} · {{ t.n_targets }} target</span></h2>
+<p>
+  <form method="post" action="/admin/tenants/{{ t.id }}/plan" style="display:inline">
+    <label style="display:inline">Piano</label>
+    <select name="plan" onchange="this.form.submit()">
+      {% for p in plan_names %}<option value="{{ p }}" {% if p == t.plan %}selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select>
+  </form>
+  <form method="post" action="/admin/tenants/{{ t.id }}/rename" style="display:inline">
+    <input name="name" value="{{ t.name }}" required style="width:30%">
+    <button type="submit" class="sec">Rinomina</button>
+  </form>
+  <form method="post" action="/admin/tenants/{{ t.id }}/delete" style="display:inline"
+        onsubmit="return confirm('Eliminare definitivamente questo tenant con utenti, target e scansioni?')">
+    <button type="submit" class="danger">Elimina tenant</button>
+  </form>
+</p>
+<h3>Utenti</h3>
+{% if t.users %}
+{% for u in t.users %}
+<div style="border-top:1px solid #eef2f7;padding:8px 0">
+  <form method="post" action="/admin/users/{{ u.id }}/update" style="display:inline">
+    <input type="email" name="email" value="{{ u.email }}" required style="width:40%">
+    <select name="role">
+      <option value="member" {% if u.role == 'member' %}selected{% endif %}>member</option>
+      <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option>
+    </select>
+    <button type="submit" class="sec">Salva</button>
+  </form>
+  <form method="post" action="/admin/users/{{ u.id }}/password" style="display:inline">
+    <button type="submit" class="sec">Reset password</button>
+  </form>
+  <form method="post" action="/admin/users/{{ u.id }}/delete" style="display:inline"
+        onsubmit="return confirm('Eliminare definitivamente questo utente?')">
+    <button type="submit" class="danger">Elimina</button>
+  </form>
+</div>
 {% endfor %}
-</table>
+{% else %}
+<p class="muted">Nessun utente.</p>
+{% endif %}
+</div>
+{% endfor %}
+
+<div class="card">
+<h2>Nuovo tenant</h2>
 <form method="post" action="/admin/tenants">
   <label>Nuovo tenant (agenzia o cliente pilota)</label>
   <input name="name" required placeholder="es. Studio Rossi" style="width:50%">
@@ -51,7 +81,7 @@
   <span class="muted">la password temporanea viene mostrata una sola volta</span></p>
 </form>
 {% if temp_password %}
-<div class="flash">Utente creato. Password temporanea (mostrata solo ora):
+<div class="flash">Password temporanea (mostrata solo ora):
 <b style="user-select:all">{{ temp_password }}</b></div>
 {% endif %}
 </div>
