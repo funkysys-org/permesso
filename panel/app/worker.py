@@ -10,6 +10,7 @@ The subprocess runs with a hard timeout. Adapter sets are per-target
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import pathlib
@@ -23,6 +24,8 @@ from permesso import history
 
 from . import mailer
 from . import plans
+from . import schedules as schedule_math
+from .store import utcnow
 
 
 class Worker:
@@ -61,6 +64,7 @@ class Worker:
             time.sleep(self.poll_seconds)
 
     def _tick(self) -> None:
+        self._schedule_tick()
         row = self.store.next_queued_scan()
         if not row:
             return
@@ -72,6 +76,95 @@ class Worker:
         except Exception as exc:                 # noqa: BLE001
             self._log.exception("scan %s failed", row["id"])
             self.store.fail_scan(row["id"], f"{type(exc).__name__}: {exc}")
+            self._mark_schedule_for_scan(row, "failed")
+
+    # -- scheduled monitoring -------------------------------------------
+    def _schedule_tick(self, now_iso: str | None = None) -> None:
+        """Enqueue due schedules (one catch-up run max per schedule)."""
+        now_iso = now_iso or utcnow()
+        now_dt = dt.datetime.fromisoformat(now_iso)
+        for sched in self.store.due_schedules(now_iso):
+            try:
+                if sched["cadence"] not in schedule_math.CADENCES:
+                    self.store.mark_schedule(
+                        sched["id"], "paused_plan", last_run_at=now_iso,
+                        enabled=False)
+                    continue
+                next_iso = schedule_math.compute_next_run(
+                    sched["cadence"], sched["hour"], sched["minute"],
+                    sched["weekday"], sched["day_of_month"], after=now_dt)
+                if not self.store.claim_schedule(
+                        sched["id"], sched["next_run_at"], next_iso):
+                    continue
+                self._run_schedule(sched, now_iso)
+            except Exception:                       # noqa: BLE001
+                self._log.exception("schedule %s failed", sched["id"])
+
+    def _run_schedule(self, sched, now_iso: str) -> None:
+        tenant = self.store.tenant(sched["tenant_id"])
+        target = self.store.target(sched["tenant_id"],
+                                   sched["target_id"])
+        if not tenant or not target:
+            self.store.mark_schedule(
+                sched["id"], "target_missing", last_run_at=now_iso,
+                enabled=False)
+            return
+        if not plans.allows_cadence(tenant["plan"], sched["cadence"]):
+            self.store.mark_schedule(
+                sched["id"], "paused_plan", last_run_at=now_iso,
+                enabled=False)
+            return
+        consent = self.store.consent_for_target(
+            sched["tenant_id"], sched["target_id"])
+        if not self._consent_valid(consent, now_iso):
+            self.store.mark_schedule(
+                sched["id"], "paused_consent", last_run_at=now_iso,
+                enabled=False)
+            return
+        _, scan_limit = plans.limits_for(tenant["plan"])
+        if scan_limit is not None and \
+                self.store.scan_count_for_month(tenant["id"]) >= scan_limit:
+            self.store.mark_schedule(
+                sched["id"], "skipped_quota", last_run_at=now_iso)
+            return
+        if self.store.active_scan_for_target(
+                sched["tenant_id"], sched["target_id"]):
+            self.store.mark_schedule(
+                sched["id"], "skipped_active", last_run_at=now_iso)
+            return
+        sid = self.store.create_scan(sched["tenant_id"],
+                                     sched["target_id"])
+        if sid is None:
+            self.store.mark_schedule(
+                sched["id"], "target_missing", last_run_at=now_iso,
+                enabled=False)
+            return
+        self.store.mark_schedule(
+            sched["id"], "queued", last_run_at=now_iso)
+
+    def _mark_schedule_for_scan(self, scan_row, status: str) -> None:
+        sched = self.store.schedule_for_target(
+            scan_row["tenant_id"], scan_row["target_id"])
+        if sched:
+            self.store.mark_schedule(sched["id"], status)
+
+    @staticmethod
+    def _consent_valid(consent, now_iso: str) -> bool:
+        if not consent or consent["status"] != "authorized" \
+                or not consent["artifact"]:
+            return False
+        try:
+            doc = json.loads(consent["artifact"])
+        except (ValueError, TypeError):
+            return False
+        expires = (doc.get("authorization") or {}).get("expires_at")
+        if not expires:
+            return True
+        try:
+            return dt.datetime.fromisoformat(expires) > \
+                dt.datetime.fromisoformat(now_iso)
+        except (ValueError, TypeError):
+            return True
 
     # ------------------------------------------------------------------
     def _run(self, scan_row) -> None:
@@ -87,6 +180,7 @@ class Worker:
             scan_row, tenant, target, consent)
         self.store.finish_scan(scan_row["id"], counts, drift,
                                report_html, json.dumps(scan_json))
+        self._mark_schedule_for_scan(scan_row, "done")
         self._maybe_alert(tenant, target, scan_row, drift)
 
     def _scan(self, scan_row, tenant, target, consent):

@@ -52,6 +52,15 @@ class PlanRegistryTests(unittest.TestCase):
         self.assertEqual(plans.limits_for("mystery"), (1, 5))
         self.assertEqual(plans.limits_for(None), (1, 5))
 
+    def test_cadences_are_plan_gated(self):
+        self.assertFalse(plans.allows_cadence("free", "weekly"))
+        self.assertTrue(plans.allows_cadence("base", "weekly"))
+        self.assertFalse(plans.allows_cadence("base", "daily"))
+        self.assertTrue(plans.allows_cadence("pro", "daily"))
+        self.assertTrue(plans.allows_cadence("pro", "monthly"))
+        self.assertTrue(plans.allows_cadence("pilot", "daily"))
+        self.assertFalse(plans.allows_cadence("mystery", "weekly"))
+
     def test_clamp_enforces_tier_at_scan_time(self):
         self.assertEqual(
             plans.clamp("passive,wordpress,testssl,nuclei", "free"),

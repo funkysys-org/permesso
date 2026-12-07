@@ -73,6 +73,23 @@ CREATE TABLE IF NOT EXISTS scans (
     scan_json TEXT,
     error TEXT
 );
+CREATE TABLE IF NOT EXISTS schedules (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    target_id TEXT NOT NULL UNIQUE,
+    cadence TEXT NOT NULL,          -- daily | weekly | monthly
+    hour INTEGER NOT NULL DEFAULT 3,
+    minute INTEGER NOT NULL DEFAULT 0,
+    weekday INTEGER NOT NULL DEFAULT 0,   -- 0=Monday (weekly)
+    day_of_month INTEGER NOT NULL DEFAULT 1,  -- 1-28 (monthly)
+    enabled INTEGER NOT NULL DEFAULT 1,
+    next_run_at TEXT,               -- UTC ISO; NULL = not scheduled
+    last_run_at TEXT,
+    last_status TEXT,               -- queued | skipped_* | paused_*
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_schedules_due
+    ON schedules(enabled, next_run_at);
 """
 
 
@@ -191,6 +208,8 @@ class Store:
             self.db.execute("DELETE FROM scans WHERE tenant_id=?",
                             (tenant_id,))
             self.db.execute("DELETE FROM consents WHERE tenant_id=?",
+                            (tenant_id,))
+            self.db.execute("DELETE FROM schedules WHERE tenant_id=?",
                             (tenant_id,))
             self.db.execute("DELETE FROM targets WHERE tenant_id=?",
                             (tenant_id,))
@@ -375,6 +394,9 @@ class Store:
                 "DELETE FROM consents WHERE tenant_id=? AND target_id=?",
                 (tenant_id, target_id))
             self.db.execute(
+                "DELETE FROM schedules WHERE tenant_id=? AND target_id=?",
+                (tenant_id, target_id))
+            self.db.execute(
                 "DELETE FROM targets WHERE tenant_id=? AND id=?",
                 (tenant_id, target_id))
             self.db.commit()
@@ -443,6 +465,85 @@ class Store:
             "SELECT COUNT(*) AS n FROM scans WHERE tenant_id=?"
             " AND origin='worker' AND substr(created_at,1,7)=?",
             (tenant_id, ym)).fetchone()["n"]
+
+    # -- schedules -------------------------------------------------------
+    def save_schedule(self, tenant_id: str, target_id: str, cadence: str,
+                      hour: int, minute: int, weekday: int,
+                      day_of_month: int, next_run_at: str) -> str:
+        with self._lock:
+            row = self.db.execute(
+                "SELECT id FROM schedules WHERE tenant_id=? AND target_id=?",
+                (tenant_id, target_id)).fetchone()
+            if row:
+                sid = row["id"]
+                self.db.execute(
+                    "UPDATE schedules SET cadence=?, hour=?, minute=?,"
+                    " weekday=?, day_of_month=?, enabled=1, next_run_at=?,"
+                    " last_status=NULL WHERE id=?",
+                    (cadence, hour, minute, weekday, day_of_month,
+                     next_run_at, sid))
+            else:
+                sid = new_id()
+                self.db.execute(
+                    "INSERT INTO schedules (id,tenant_id,target_id,cadence,"
+                    " hour,minute,weekday,day_of_month,enabled,next_run_at,"
+                    " created_at) VALUES (?,?,?,?,?,?,?,?,1,?,?)",
+                    (sid, tenant_id, target_id, cadence, hour, minute,
+                     weekday, day_of_month, next_run_at, utcnow()))
+            self.db.commit()
+            return sid
+
+    def schedule_for_target(self, tenant_id: str, target_id: str):
+        return self.x(
+            "SELECT * FROM schedules WHERE tenant_id=? AND target_id=?",
+            (tenant_id, target_id)).fetchone()
+
+    def schedules_for_tenant(self, tenant_id: str):
+        return self.x(
+            "SELECT * FROM schedules WHERE tenant_id=? ORDER BY created_at",
+            (tenant_id,)).fetchall()
+
+    def delete_schedule(self, tenant_id: str, target_id: str) -> None:
+        self.x("DELETE FROM schedules WHERE tenant_id=? AND target_id=?",
+               (tenant_id, target_id))
+
+    def due_schedules(self, now_iso: str):
+        return self.x(
+            "SELECT * FROM schedules WHERE enabled=1"
+            " AND next_run_at IS NOT NULL AND next_run_at<=?"
+            " ORDER BY next_run_at", (now_iso,)).fetchall()
+
+    def claim_schedule(self, schedule_id: str, expected_next: str,
+                       new_next: str) -> bool:
+        """Reserve a due run; the caller then records its outcome."""
+        with self._lock:
+            cur = self.db.execute(
+                "UPDATE schedules SET next_run_at=? WHERE id=?"
+                " AND next_run_at=? AND enabled=1",
+                (new_next, schedule_id, expected_next))
+            self.db.commit()
+            return cur.rowcount == 1
+
+    def mark_schedule(self, schedule_id: str, status: str,
+                      last_run_at: str | None = None,
+                      enabled: bool | None = None) -> None:
+        sets = ["last_status=?"]
+        params: list = [status]
+        if last_run_at is not None:
+            sets.append("last_run_at=?")
+            params.append(last_run_at)
+        if enabled is not None:
+            sets.append("enabled=?")
+            params.append(1 if enabled else 0)
+        params.append(schedule_id)
+        self.x(f"UPDATE schedules SET {','.join(sets)} WHERE id=?",
+               tuple(params))
+
+    def active_scan_for_target(self, tenant_id: str, target_id: str):
+        return self.x(
+            "SELECT * FROM scans WHERE tenant_id=? AND target_id=?"
+            " AND status IN ('queued','running') LIMIT 1",
+            (tenant_id, target_id)).fetchone()
 
     def next_queued_scan(self):
         with self._lock:

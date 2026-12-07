@@ -61,6 +61,13 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: scheduled monitoring.** Per-target daily/weekly/monthly
+  schedules (Europe/Rome, stored UTC) run through the existing worker
+  queue, with plan-gated cadences (free manual, base weekly, pro/pilot
+  all), quota/consent/plan checks, at most one catch-up run after
+  downtime, and visible pause/skip statuses. Target page card +
+  home next-run column; schedules cascade with targets/tenants.
+
 - **panel: plans become commercial tiers.** The `Plan` registry now
   carries price and limits: `free` €0 (1 target, 5 scans/month),
   `base` €10 (5/50), `pro` €19 (20/200), `pilot` internal/unlimited.

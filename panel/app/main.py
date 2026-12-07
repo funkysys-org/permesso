@@ -18,6 +18,7 @@ from fastapi.templating import Jinja2Templates
 
 from . import nullaosta_client
 from . import plans as plan_registry
+from . import schedules as schedule_math
 from . import security
 from .store import Store, new_id
 from .worker import Worker
@@ -217,6 +218,8 @@ def create_app(settings: Settings | None = None,
             return RedirectResponse("/admin", status_code=303)
         require_tenant_user(request)
         rows = []
+        sched_map = {s["target_id"]: s for s in
+                     store.schedules_for_tenant(user["tenant_id"])}
         for t in store.targets(user["tenant_id"]):
             consent = store.consent_for_target(user["tenant_id"], t["id"])
             scans = store.scans_of_target(user["tenant_id"], t["id"])
@@ -230,7 +233,11 @@ def create_app(settings: Settings | None = None,
             rows.append({"id": t["id"], "host": t["host"], "label": t["label"],
                          "ports": t["ports"], "consent_badge": badge,
                          "last_scan": (last["created_at"][:16].replace("T", " ")
-                                       if last else "—")})
+                                       if last else "—"),
+                         "next_run": (schedule_math.format_local(
+                             sched_map[t["id"]]["next_run_at"])
+                             if t["id"] in sched_map
+                             and sched_map[t["id"]]["enabled"] else "—")})
         allowed = _allowed_tools(user)
         plan_key = _tenant_plan_key(user)
         max_targets, scan_limit = plan_registry.limits_for(plan_key)
@@ -356,9 +363,77 @@ def create_app(settings: Settings | None = None,
         current = [a for a in
                    (target["adapters"] or settings.scan_adapters).split(",")
                    if a in allowed]
+        plan_key = _tenant_plan_key(user)
+        plan = plan_registry.plan_for(plan_key)
+        schedule = store.schedule_for_target(user["tenant_id"], tid)
+        schedule_view = None
+        if schedule:
+            schedule_view = dict(schedule)
+            schedule_view["next_local"] = schedule_math.format_local(
+                schedule["next_run_at"])
+            schedule_view["last_local"] = schedule_math.format_local(
+                schedule["last_run_at"])
+        _, scan_limit = plan_registry.limits_for(plan_key)
         return page(request, "target.html", target=target, consent=consent,
                     consent_expires=expires, scans=scans,
-                    panel_adapters=allowed, current_adapters=current)
+                    panel_adapters=allowed, current_adapters=current,
+                    schedule=schedule_view,
+                    cadences=(plan.cadences if plan else ()),
+                    cadence_labels=schedule_math.CADENCE_LABELS,
+                    cadence_estimates=schedule_math.ESTIMATED_MONTHLY,
+                    weekdays=schedule_math.WEEKDAYS,
+                    estimate=(schedule_math.estimate_monthly(
+                        schedule["cadence"]) if schedule else 0),
+                    scans_limit=scan_limit,
+                    schedule_status={
+                        "queued": "in coda",
+                        "done": "completata",
+                        "failed": "fallita",
+                        "skipped_quota": "saltata: quota mensile esaurita",
+                        "skipped_active": "saltata: scansione già in corso",
+                        "paused_consent": "in pausa: consenso mancante/scaduto",
+                        "paused_plan": "in pausa: piano non include la cadenza",
+                        "target_missing": "target rimosso",
+                    })
+
+    @app.post("/targets/{tid}/schedule")
+    def save_schedule(request: Request, tid: str,
+                      cadence: str = Form(...),
+                      run_time: str = Form("03:00"),
+                      weekday: int = Form(0),
+                      day: int = Form(1)):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        if cadence == "off":
+            store.delete_schedule(user["tenant_id"], tid)
+            return RedirectResponse(
+                f"/targets/{tid}?m=Schedulazione+disattivata",
+                status_code=303)
+        if cadence not in schedule_math.CADENCES:
+            return RedirectResponse(
+                f"/targets/{tid}?m=Cadenza+non+valida", status_code=303)
+        if not plan_registry.allows_cadence(
+                _tenant_plan_key(user), cadence):
+            return RedirectResponse(
+                f"/targets/{tid}?m=Cadenza+non+inclusa+nel+tuo+piano",
+                status_code=303)
+        try:
+            parsed = time.strptime(run_time, "%H:%M")
+        except ValueError:
+            return RedirectResponse(
+                f"/targets/{tid}?m=Orario+non+valido", status_code=303)
+        if not (0 <= weekday <= 6 and 1 <= day <= 28):
+            return RedirectResponse(
+                f"/targets/{tid}?m=Giorno+non+valido", status_code=303)
+        next_run = schedule_math.compute_next_run(
+            cadence, parsed.tm_hour, parsed.tm_min, weekday, day)
+        store.save_schedule(user["tenant_id"], tid, cadence,
+                            parsed.tm_hour, parsed.tm_min, weekday, day,
+                            next_run)
+        return RedirectResponse(
+            f"/targets/{tid}?m=Schedulazione+salvata", status_code=303)
 
     @app.post("/targets/{tid}/delete")
     def delete_target(request: Request, tid: str):

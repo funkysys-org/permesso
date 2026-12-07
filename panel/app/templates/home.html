@@ -6,7 +6,7 @@
 <p class="muted">Piano <b>{{ usage.plan }}</b> · target {{ usage.targets }}/{{ usage.max_targets if usage.max_targets is not none else '∞' }} · scansioni questo mese {{ usage.scans_month }}/{{ usage.scans_limit if usage.scans_limit is not none else '∞' }}</p>
 {% if targets %}
 <table>
-<tr><th>Host</th><th>Etichetta</th><th>Porte</th><th>Consenso</th><th>Ultima scansione</th><th></th></tr>
+<tr><th>Host</th><th>Etichetta</th><th>Porte</th><th>Consenso</th><th>Ultima scansione</th><th>Prossima</th><th></th></tr>
 {% for t in targets %}
 <tr>
   <td><a href="/targets/{{ t.id }}"><b>{{ t.host }}</b></a></td>
@@ -14,6 +14,7 @@
   <td>{{ t.ports }}</td>
   <td>{{ t.consent_badge | safe }}</td>
   <td class="muted">{{ t.last_scan }}</td>
+  <td class="muted">{{ t.next_run }}</td>
   <td><a class="btn sec" href="/targets/{{ t.id }}">Apri</a></td>
 </tr>
 {% endfor %}

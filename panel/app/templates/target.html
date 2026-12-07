@@ -107,6 +107,44 @@
 </div>
 
 <div class="card">
+<h2>Monitoraggio</h2>
+{% if cadences %}
+{% if schedule %}
+<p>
+  {% if schedule.enabled %}<span class="badge b-ok">attiva</span>{% else %}<span class="badge b-wait">in pausa</span>{% endif %}
+  <span class="muted">prossima: {{ schedule.next_local }} · ultima: {{ schedule.last_local }}</span>
+</p>
+{% if schedule.last_status %}
+<p class="muted">Ultimo esito: {{ schedule_status.get(schedule.last_status, schedule.last_status) }}</p>
+{% endif %}
+{% endif %}
+<form method="post" action="/targets/{{ target.id }}/schedule">
+  <label>Cadenza</label>
+  <select name="cadence">
+    <option value="off" {% if not schedule %}selected{% endif %}>Disattivata</option>
+    {% for c in cadences %}
+    <option value="{{ c }}" {% if schedule and schedule.cadence == c %}selected{% endif %}>{{ cadence_labels[c] }} (~{{ cadence_estimates[c] }}/mese)</option>
+    {% endfor %}
+  </select>
+  <label>Ora (Europe/Rome)</label>
+  <input type="time" name="run_time" value="{{ '%02d:%02d'|format(schedule.hour, schedule.minute) if schedule else '03:00' }}">
+  <label>Giorno della settimana (per settimanale)</label>
+  <select name="weekday">
+    {% for value, label in weekdays %}
+    <option value="{{ value }}" {% if schedule and schedule.weekday == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label>Giorno del mese (per mensile, 1-28)</label>
+  <input type="number" name="day" min="1" max="28" value="{{ schedule.day_of_month if schedule else 1 }}">
+  <p><button type="submit">Salva schedulazione</button></p>
+</form>
+<p class="muted">Scansioni/mese stimate: ~{{ estimate }} · quota piano: {{ scans_limit if scans_limit is not none else '∞' }}</p>
+{% else %}
+<p class="muted">Il piano {{ plan.key if plan else 'corrente' }} non include schedulazioni. Puoi comunque scansionare manualmente.</p>
+{% endif %}
+</div>
+
+<div class="card">
 <h2>Zona pericolosa</h2>
 <form method="post" action="/targets/{{ target.id }}/delete"
       onsubmit="return confirm('Eliminare definitivamente questo target con consensi e storico scansioni?')">

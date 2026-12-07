@@ -24,6 +24,7 @@ class Plan:
     price_eur_month: int | None       # None = internal / not for sale
     max_targets: int | None           # None = unlimited
     scans_per_month: int | None       # None = unlimited
+    cadences: tuple[str, ...] = ()    # scheduling options
 
     @property
     def price_label(self) -> str:
@@ -37,10 +38,12 @@ class Plan:
 # plan -> tools + limits. 'pilot' = every tool, unlimited, internal.
 PLANS: dict[str, Plan] = {
     "free": Plan("free", ("passive", "testssl"), 0, 1, 5),
-    "base": Plan("base", ("passive", "testssl", "nuclei"), 10, 5, 50),
+    "base": Plan("base", ("passive", "testssl", "nuclei"), 10, 5, 50,
+                 ("weekly",)),
     "pro": Plan("pro", ("passive", "wordpress", "testssl", "nuclei"),
-                19, 20, 200),
-    "pilot": Plan("pilot", ALL_ADAPTERS, None, None, None),
+                19, 20, 200, ("daily", "weekly", "monthly")),
+    "pilot": Plan("pilot", ALL_ADAPTERS, None, None, None,
+                  ("daily", "weekly", "monthly")),
 }
 
 MINIMAL = ("passive",)
@@ -62,6 +65,12 @@ def limits_for(plan: str | None) -> tuple[int | None, int | None]:
     if found is None:
         found = PLANS["free"]
     return found.max_targets, found.scans_per_month
+
+
+def allows_cadence(plan: str | None, cadence: str) -> bool:
+    """Whether the plan includes a scheduling cadence."""
+    found = plan_for(plan)
+    return bool(found and cadence in found.cadences)
 
 
 def catalog() -> list[Plan]:

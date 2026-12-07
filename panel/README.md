@@ -120,6 +120,24 @@ piano sconosciuto/errato degrada al set minimo (solo passive) e ai
 limiti free — mai il contrario. L'admin cambia piano a un tenant
 esistente dalla tabella /admin.
 
+## Schedulazioni e monitoraggio
+
+Ogni target può avere una schedulazione (una per target) gestita dal
+worker: `daily`, `weekly` o `monthly`, orario scelto in Europe/Rome e
+`next_run_at` salvato in UTC. Il worker accoda normali scansioni:
+stessa coda, stesso gate di consenso e stesso clamp degli adapter.
+Lo storico/drift e gli alert esistenti (nuovi CRITICAL/HIGH) valgono
+quindi anche per le scansioni schedulate.
+
+Piani: `free` solo scansioni manuali; `base` schedulazione
+settimanale; `pro` e `pilot` giornaliera/settimanale/mensile. La UI
+mostra la stima di scansioni/mese e la quota del piano. Se la quota è
+esaurita la run viene saltata senza accodare scansioni; se il
+consenso manca/scade o il piano non include più la cadenza, la
+schedulazione va in pausa con esito visibile. Dopo un downtime il
+worker esegue al massimo un recupero, mai il backfill. Le
+schedulazioni seguono il ciclo di vita di target e tenant (cascade).
+
 ## Lynis: audit del server, lanciato dal cliente
 
 Lynis (GPLv3) audita l'hardening del **sistema operativo sul server
