@@ -83,3 +83,12 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
   permesso con la chiave pinnata, esattamente come farebbe a mano
 - backup di `./data/` (db platform); la chiave di nullaosta resta un
   problema di nullaosta (`service/`)
+
+## Attribuzione (richiesta dalla licenza di testssl.sh)
+
+testssl.sh è GPLv2 e gira come processo esterno; chi offre uno scanner
+basato su testssl come servizio pubblico/pagato è invitato
+esplicitamente a dirlo. Il panel lo dichiara qui e i report mostrano
+la fonte di ogni finding; la nota visibile nel footer dei report va
+aggiunta nella lucidatura client-facing. Upstream:
+https://github.com/testssl/testssl.sh
