@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.7 — 2026-12-07
+
+- **report: well-formed skipped items.** A refactor in 0.6.6 dropped
+  the closing `</li>` from skipped-check items in the HTML notice —
+  invisible in browsers (they auto-close), but report consumers like
+  the PDF renderer deserve well-formed markup. Restored, with a
+  regression test asserting the notice lists balance.
+
 ## 0.6.6 — 2026-12-07
 
 - **report: which checks actually ran.** The scan result now records

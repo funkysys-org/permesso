@@ -89,6 +89,16 @@ class UsedNoticeTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;", out)
         self.assertNotIn("<script>alert(1)</script>", out)
 
+    def test_notice_items_are_well_formed(self):
+        """Regression: a refactor once dropped the closing </li> from
+        skipped items (browsers auto-close, but report consumers like
+        the PDF renderer should get well-formed HTML)."""
+        doc = {**DOC, "used": ["passive"],
+               "skipped": [{"adapter": "wordpress",
+                            "reason": "WordPress non rilevato (test)"}]}
+        out = render(doc)
+        self.assertEqual(out.count("<li>"), out.count("</li>"))
+
 
 if __name__ == "__main__":
     unittest.main()

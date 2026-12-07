@@ -181,7 +181,7 @@ def render(result: dict, branding: dict | None = None) -> str:
     notice = ""
     if skipped:
         items = "".join(
-            f"<li><b>{html.escape(s['adapter'])}</b>: {html.escape(s['reason'])}"
+            f"<li><b>{html.escape(s['adapter'])}</b>: {html.escape(s['reason'])}</li>"
             for s in skipped
         )
         notice = (f'<div class="notice"><b>{html.escape(t["skipped"])}:</b> '
