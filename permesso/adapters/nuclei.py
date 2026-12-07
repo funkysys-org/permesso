@@ -14,9 +14,10 @@ class NucleiAdapter(Adapter):
         if self.which("nuclei"):
             return True, ""
         return False, (
-            "nuclei not found on PATH. Install: "
-            "go install -v github.com/projectdiscovery/nuclei/v2/cmd/nuclei@latest "
-            "or download from https://github.com/projectdiscovery/nuclei/releases"
+            "nuclei not found on PATH. Install it from "
+            "https://github.com/projectdiscovery/nuclei/releases "
+            "(MIT), then run `nuclei -update-templates` ONCE as setup — "
+            "never inside a scan window."
         )
 
     def run(self, target, opts: dict) -> FindingSet:
@@ -28,6 +29,12 @@ class NucleiAdapter(Adapter):
                  "-timeout", "12", "-retries", "1", "-duc"],
                 timeout=timeout,
             )
+            if rc != 0 and not stdout.strip():
+                # a dead nuclei (missing templates, bad install) must
+                # NEVER look like a clean scan — surface the failure to
+                # the pipeline's error channel instead of silence
+                raise RuntimeError(
+                    f"nuclei exit {rc}: {(stderr or stdout).strip()[-300:]}")
             for line in stdout.splitlines():
                 line = line.strip()
                 if not line.startswith("{"):

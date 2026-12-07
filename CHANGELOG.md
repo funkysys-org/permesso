@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.3 — 2026-12-07
+
+- **Fixed: a dead nuclei looked like a clean scan.** The adapter ignored
+  nuclei's exit code: a broken install or a missing template database
+  (exit != 0, empty output) produced a silent zero-finding scan — the
+  exact class of silent failure production keeps finding. The adapter
+  now raises into the pipeline's error channel when nuclei fails with no
+  output (partial output with a non-zero exit is still parsed — findings
+  are findings). First dedicated nuclei test module covers: parsed
+  findings, dead-binary raise, partial-output parse, clean-zero (valid),
+  and the unavailable hint.
+- The install hint now documents the one-time `nuclei -update-templates`
+  setup step (never inside a scan window).
+
 ## 0.6.2 — 2026-12-07
 
 - **Fixed: the wordpress adapter reported floods of false positives on
