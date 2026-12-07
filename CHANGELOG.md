@@ -36,6 +36,14 @@
   the tenant admin surface (403 — no privilege changes or lockouts);
   duplicate emails refused.
 
+- **panel: admin follow-ups from review.** The last admin of a
+  tenant can no longer be demoted either (symmetric with the delete
+  guard); `set_user_password` refuses platform users at store level
+  too; the one-time temporary password no longer travels in the URL
+  — it rides an httponly short-lived cookie consumed on first render
+  (no history/access-log leak) and `/admin` is `Cache-Control:
+  no-store`.
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped

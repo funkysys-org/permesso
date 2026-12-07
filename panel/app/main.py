@@ -551,9 +551,14 @@ def create_app(settings: Settings | None = None,
                 "n_targets": len(store.targets(t["id"])),
                 "users": [dict(u) for u in store.users_of_tenant(t["id"])],
             })
-        return page(request, "admin.html", tenants=tenants,
+        temp_pw=request.cookies.get("pp_tmpw", "")
+        resp = page(request, "admin.html", tenants=tenants,
                     plan_names=sorted(plan_registry.PLANS),
-                    temp_password=request.query_params.get("pw", ""))
+                    one_time_code=temp_pw)
+        resp.headers["Cache-Control"] = "no-store"
+        if temp_pw:
+            resp.delete_cookie("pp_tmpw")
+        return resp
 
     @app.get("/admin/audit", response_class=HTMLResponse)
     def admin_audit(request: Request):
@@ -628,6 +633,15 @@ def create_app(settings: Settings | None = None,
             "/admin?m=Piano+aggiornato+(" + plan.replace(",", "%2C") + ")",
             status_code=303)
 
+    def _temp_pw_redirect(url: str, pw: str, msg: str):
+        """One-time temporary password: an httponly, short-lived cookie
+        the admin page consumes on first render — never in the URL
+        (history, access logs)."""
+        resp = RedirectResponse(url + "?m=" + msg, status_code=303)
+        resp.set_cookie("pp_tmpw", pw, httponly=True, samesite="lax",
+                        max_age=120)
+        return resp
+
     @app.post("/admin/users")
     def admin_create_user(request: Request, tenant_id: str = Form(...),
                           email: str = Form(...), role: str = Form("member")):
@@ -641,9 +655,7 @@ def create_app(settings: Settings | None = None,
         pw = security.temp_password()
         store.create_user(email, security.hash_password(pw), role, tenant_id)
         import urllib.parse
-        return RedirectResponse(
-            "/admin?pw=" + urllib.parse.quote(pw) + "&m=Utente+creato",
-            status_code=303)
+        return _temp_pw_redirect("/admin", pw, "Utente+creato")
 
     @app.post("/admin/tenants/{tenant_id}/rename")
     def admin_rename_tenant(request: Request, tenant_id: str,
@@ -683,22 +695,22 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(403)
         msg = {"updated": "Utente+aggiornato",
                "email_taken": "Email+gi%C3%A0+presente",
-               "bad_role": "Ruolo+non+valido"}[result]
+               "bad_role": "Ruolo+non+valido",
+               "last_admin": "Impossibile+rimuovere+l'ultimo+admin+"
+                             "del+tenant"}[result]
         return RedirectResponse(f"/admin?m={msg}", status_code=303)
 
     @app.post("/admin/users/{user_id}/password")
     def admin_reset_user_password(request: Request, user_id: str):
         require_platform(request)
-        target_user = store.user(user_id)
-        if not target_user:
-            raise HTTPException(404)
-        if target_user["role"] == "platform":
-            raise HTTPException(403)
         pw = security.temp_password()
-        store.set_user_password(user_id, security.hash_password(pw))
-        return RedirectResponse(
-            "/admin?pw=" + urllib.parse.quote(pw)
-            + "&m=Password+reimpostata", status_code=303)
+        result = store.set_user_password(
+            user_id, security.hash_password(pw))
+        if result == "not_found":
+            raise HTTPException(404)
+        if result == "forbidden":
+            raise HTTPException(403)
+        return _temp_pw_redirect("/admin", pw, "Password+reimpostata")
 
     @app.post("/admin/users/{user_id}/delete")
     def admin_delete_user(request: Request, user_id: str):

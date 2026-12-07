@@ -217,20 +217,28 @@ class Store:
 
     def update_user(self, user_id: str, email: str, role: str) -> str:
         """'updated' | 'not_found' | 'forbidden' | 'email_taken' |
-        'bad_role'. Platform users are not tenant users: managing them
-        from the tenant admin surface would allow privilege changes
-        and lockouts, so they are refused."""
+        'bad_role' | 'last_admin'. Platform users are not tenant
+        users: managing them from the tenant admin surface would
+        allow privilege changes and lockouts, so they are refused."""
         if role not in ("admin", "member"):
             return "bad_role"
         email = email.strip().lower()
         with self._lock:
             row = self.db.execute(
-                "SELECT id, role FROM users WHERE id=?",
+                "SELECT id, role, tenant_id FROM users WHERE id=?",
                 (user_id,)).fetchone()
             if not row:
                 return "not_found"
             if row["role"] == "platform":
                 return "forbidden"
+            if row["role"] == "admin" and row["tenant_id"] \
+                    and role == "member":
+                n = self.db.execute(
+                    "SELECT COUNT(*) AS n FROM users"
+                    " WHERE tenant_id=? AND role='admin'",
+                    (row["tenant_id"],)).fetchone()["n"]
+                if n <= 1:
+                    return "last_admin"
             clash = self.db.execute(
                 "SELECT id FROM users WHERE email=? AND id != ?",
                 (email, user_id)).fetchone()
@@ -241,12 +249,22 @@ class Store:
             self.db.commit()
             return "updated"
 
-    def set_user_password(self, user_id: str, pw_hash: str) -> bool:
+    def set_user_password(self, user_id: str, pw_hash: str) -> str:
+        """'updated' | 'not_found' | 'forbidden' (platform users are
+        not tenant users — the route guards too, this is the
+        store-level twin so future callers can't forget)."""
         with self._lock:
-            cur = self.db.execute("UPDATE users SET pw_hash=? WHERE id=?",
-                                  (pw_hash, user_id))
+            row = self.db.execute(
+                "SELECT id, role FROM users WHERE id=?",
+                (user_id,)).fetchone()
+            if not row:
+                return "not_found"
+            if row["role"] == "platform":
+                return "forbidden"
+            self.db.execute("UPDATE users SET pw_hash=? WHERE id=?",
+                            (pw_hash, user_id))
             self.db.commit()
-            return cur.rowcount > 0
+            return "updated"
 
     def delete_user(self, user_id: str) -> str:
         """'deleted' | 'not_found' | 'last_admin' (the tenant's only

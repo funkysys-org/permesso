@@ -113,16 +113,19 @@ class PlatformFlowTest(unittest.TestCase):
         tid = self.store.tenants()[0]["id"]
         r = c.post("/admin/users", data={"tenant_id": tid, "email": "op@pilot.it",
                                          "role": "admin"}, follow_redirects=False)
-        assert r.status_code == 303 and "pw=" in r.headers["location"]
-        import urllib.parse
-        temp_pw = urllib.parse.parse_qs(
-            r.headers["location"].split("?")[1])["pw"][0]
-        # verify the temp password actually authenticates
+        assert r.status_code == 303
+        assert "pw=" not in r.headers["location"]
+        import re
+        m = re.search(r"pp_tmpw=([^;]+)", r.headers["set-cookie"])
+        assert m
+        tmp_code = m.group(1)
+        c.cookies.clear()
+        # verify the one-time code actually authenticates
         uid = self.store.user_by_email("op@pilot.it")["id"]
-        assert security.verify_password(temp_pw,
-                                        self.store.user(uid)["pw_hash"])
+        assert security.verify_password(
+            tmp_code, self.store.user(uid)["pw_hash"])
         c.post("/logout")
-        return temp_pw
+        return tmp_code
 
     def _login_tenant(self, temp_pw):
         r = self.client.post("/login", data={"email": "op@pilot.it",

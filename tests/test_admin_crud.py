@@ -121,9 +121,16 @@ class AdminCrudTests(unittest.TestCase):
         r = self.client.post(f"/admin/users/{self.member}/password",
                              follow_redirects=False)
         self.assertEqual(r.status_code, 303)
-        qs = urllib.parse.urlparse(r.headers["location"]).query
-        pw = urllib.parse.parse_qs(qs)["pw"][0]
-        self._login_tenant(email="luca@rossi.it", pw=pw)
+        self.assertNotIn("pw=", r.headers["location"])
+        import re
+        m = re.search(r"pp_tmpw=([^;]+)", r.headers["set-cookie"])
+        self.assertIsNotNone(m)
+        tmp_code = m.group(1)
+        page = self.client.get("/admin")
+        self.assertIn(tmp_code, page.text)
+        again = self.client.get("/admin")
+        self.assertNotIn(tmp_code, again.text)
+        self._login_tenant("luca@rossi.it", tmp_code)
         self.assertIn('class="nav"', self.client.get("/").text)
 
     def test_delete_user_removes_sessions(self):
@@ -165,6 +172,27 @@ class AdminCrudTests(unittest.TestCase):
                              follow_redirects=False)
         self.assertEqual(r.status_code, 403)
         self.assertIsNotNone(self.store.user(pwid))
+        self.assertTrue(security.verify_password(
+            "pw", self.store.user(pwid)["pw_hash"]))
+
+
+    def test_last_admin_cannot_be_demoted(self):
+        self._login_platform()
+        r = self.client.post(
+            f"/admin/users/{self.uid}/update",
+            data={"email": "mario@rossi.it", "role": "member"},
+            follow_redirects=False)
+        self.assertIn("ultimo+admin", r.headers["location"])
+        self.assertEqual(self.store.user(self.uid)["role"], "admin")
+
+    def test_set_user_password_refuses_platform(self):
+        pwid = self.store.create_user(
+            "root3@funkysys.org", security.hash_password("pw"),
+            "platform", None)
+        self.assertEqual(
+            self.store.set_user_password(
+                pwid, security.hash_password("new")),
+            "forbidden")
         self.assertTrue(security.verify_password(
             "pw", self.store.user(pwid)["pw_hash"]))
 

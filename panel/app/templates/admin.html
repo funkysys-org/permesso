@@ -80,9 +80,9 @@
   <p><button type="submit">Crea utente</button>
   <span class="muted">la password temporanea viene mostrata una sola volta</span></p>
 </form>
-{% if temp_password %}
+{% if one_time_code %}
 <div class="flash">Password temporanea (mostrata solo ora):
-<b style="user-select:all">{{ temp_password }}</b></div>
+<b style="user-select:all">{{ one_time_code }}</b></div>
 {% endif %}
 </div>
 {% endblock %}
