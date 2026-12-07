@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ target.host }} — permesso platform{% endblock %}
+{% block head %}
+{% if consent and consent.status == 'pending' %}<meta http-equiv="refresh" content="20">{% endif %}
+{% endblock %}
 {% block body %}
 <div class="card">
 <h2>{{ target.host }} <span class="muted">({{ target.label }})</span></h2>
@@ -10,6 +13,9 @@
    <span class="muted">emesso il {{ (consent.authorized_at or '')[:10] }} · scadenza {{ consent.expires_at or '—' }}</span></p>
 {% elif consent and consent.status == 'pending' %}
 <p><span class="badge b-wait">consenso in attesa</span></p>
+{% elif consent and consent.status == 'failed' %}
+<p><span class="badge b-bad">consenso non ottenuto</span>
+   <span class="muted">{{ consent.note }}</span></p>
 {% else %}
 <p><span class="badge b-bad">nessuna autorizzazione</span>
    <span class="muted">— senza consenso firmato la scansione non parte.</span></p>
@@ -37,7 +43,12 @@
 {% if consent and consent.status == 'pending' %}
 <div class="card">
 <h2>Ottenere il consenso</h2>
-<p class="muted">Condividi questo link monouso con il proprietario del sito:</p>
+{% if consent.emailed %}
+<p class="muted">Email inviata al proprietario — in attesa di autorizzazione.</p>
+{% else %}
+<p class="muted">Email non inviata — condividi il link qui sotto.</p>
+{% endif %}
+<p class="muted">Link monouso per il proprietario del sito:</p>
 <p><code>{{ consent.consent_url }}</code></p>
 {% if consent.txt_name %}
 <p class="muted">…oppure digli di pubblicare questo record TXT su <b>{{ target.host }}</b> e cliccare «verifica» nella pagina del consenso:</p>
@@ -45,6 +56,15 @@
 {% endif %}
 <form method="post" action="/targets/{{ target.id }}/consent/check">
   <button type="submit" class="sec">Ricontrolla ora</button>
+</form>
+{% if consent.emailed %}
+<form method="post" action="/targets/{{ target.id }}/consent/resend">
+  <button type="submit" class="sec">Reinvia email</button>
+</form>
+{% endif %}
+<form method="post" action="/targets/{{ target.id }}/consent/cancel"
+      onsubmit="return confirm('Annullare questa richiesta di consenso?')">
+  <button type="submit" class="sec">Annulla richiesta</button>
 </form>
 </div>
 {% elif not consent or consent.status == 'failed' %}

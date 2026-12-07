@@ -32,7 +32,8 @@ h1{font-size:1.5rem}h2{font-size:1.05rem;margin-top:1.6rem}
 code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;display:block;margin:6px 0;font-size:.85rem}
 .box{border:1px solid #d8e0ea;border-radius:10px;padding:16px 20px;margin:14px 0}
 button{background:#14273d;color:#fff;border:0;padding:10px 18px;border-radius:6px;font-size:1rem;cursor:pointer}
-input[type=email]{width:100%;padding:9px;border:1px solid #c6d0dd;border-radius:6px;margin:8px 0}
+button.sec{background:#fff;color:#14273d;border:1px solid #c6d0dd}
+input[type=email],input[type=text]{width:100%;padding:9px;border:1px solid #c6d0dd;border-radius:6px;margin:8px 0}
 .muted{color:#5b6470;font-size:.85rem}.ok{color:#2e7d32;font-weight:600}
 """
 
@@ -259,11 +260,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             emailed = mailer.send_link(
                 to=req.grantor_contact, grantee=req.grantee,
                 purpose=req.purpose, url=consent_url,
-                expires=row["expires_at"])
+                expires=row["expires_at"], txt_name=txt_name,
+                txt_value=created["txt_value"] if txt_name else None)
             if emailed:
                 svc.store.mark_emailed(created["id"])
                 svc.store.log("email_sent", created["id"],
                               {"to": req.grantor_contact})
+            else:
+                svc.store.log("email_failed", created["id"],
+                              {"to": req.grantor_contact})
+        elif req.grantor_contact:
+            svc.store.log("email_skipped", created["id"],
+                          {"to": req.grantor_contact,
+                           "reason": "smtp_not_configured"})
         return {
             "request_id": created["id"],
             "consent_url": consent_url,
@@ -278,11 +287,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def _live_consent(token: str):
         """(row, None) when usable, else (None, 410-response)."""
         row = svc.store.by_consent_token(token)
-        if row is None or row["status"] == "consented":
-            return None, HTMLResponse(_page_gone(), status_code=410)
+        if row is None:
+            return None, HTMLResponse(
+                _page_gone("Link non valido."), status_code=410)
+        if row["status"] == "consented":
+            return None, HTMLResponse(
+                _page_gone("Autorizzazione già registrata."),
+                status_code=410)
+        if row["status"] == "refused":
+            return None, HTMLResponse(
+                _page_gone("Richiesta rifiutata."), status_code=410)
+        if row["status"] == "cancelled":
+            return None, HTMLResponse(
+                _page_gone("Richiesta annullata."), status_code=410)
         if dt.datetime.now(dt.timezone.utc) > dt.datetime.fromisoformat(row["expires_at"]):
             svc.store.log("link_expired", row["id"], {})
-            return None, HTMLResponse(_page_gone(), status_code=410)
+            return None, HTMLResponse(
+                _page_gone("Link scaduto."), status_code=410)
         return row, None
 
     @app.get("/consent/{token}", response_class=HTMLResponse)
@@ -307,16 +328,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return HTMLResponse(_page_done(row, "DNS"))
 
     @app.post("/consent/{token}/email")
-    def consent_email(token: str, email: str = Form(...)):
+    def consent_email(token: str, email: str = Form("")):
         row, err = _live_consent(token)
         if err:
             return err
         if row["status"] != "emailed":
             raise HTTPException(409, "email confirmation only for emailed links")
-        if email.strip().lower() != (row["grantor_contact"] or "").strip().lower():
-            raise HTTPException(403, "this link was emailed to a different address")
-        _complete(row, "email_click", email)
-        return HTMLResponse(_page_done(row, "e-mail"))
+        _complete(row, "email_click", row["grantor_contact"] or email)
+        return HTMLResponse(_page_done(svc.store.by_id(row["id"]), "e-mail"))
+
+    @app.post("/consent/{token}/deny")
+    def consent_deny(token: str, reason: str = Form("")):
+        row, err = _live_consent(token)
+        if err:
+            return err
+        svc.store.mark_refused(row["id"], reason.strip())
+        svc.store.log("consent_refused", row["id"],
+                      {"reason": reason.strip()})
+        return HTMLResponse(_page_refused())
 
     def _complete(row, evidence: str, grantor_email: str):
         grantor_email = grantor_email.strip()
@@ -343,6 +372,65 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             content=json.loads(row["artifact"]),
             headers={"Content-Disposition":
                      f'attachment; filename="nullaosta-{rid}.json"'})
+
+    def _operator_row(rid: str, key: str):
+        row = svc.store.by_id(rid)
+        if row is None:
+            raise HTTPException(404, "unknown request id")
+        if hashlib.sha256(key.encode()).hexdigest() != row["operator_secret_hash"]:
+            raise HTTPException(403, "wrong operator secret")
+        return row
+
+    @app.post("/requests/{rid}/resend")
+    def resend_request(rid: str, key: str, url: str):
+        row = _operator_row(rid, key)
+        if row["status"] not in ("pending", "emailed"):
+            raise HTTPException(409, "request is closed")
+        if not row["grantor_contact"]:
+            raise HTTPException(409, "no grantor email on this request")
+        token = url.rstrip("/").rsplit("/", 1)[-1]
+        if hashlib.sha256(token.encode()).hexdigest() != row["consent_token_hash"]:
+            raise HTTPException(403, "url does not match this request")
+        if not mailer.smtp_configured():
+            return {"emailed": False, "reason": "smtp_not_configured"}
+        ok = mailer.send_link(
+            to=row["grantor_contact"], grantee=row["grantee"],
+            purpose=row["purpose"], url=url, expires=row["expires_at"],
+            txt_name=row["txt_name"], txt_value=row["txt_value"])
+        if ok:
+            svc.store.mark_emailed(rid)
+            svc.store.log("email_sent", rid,
+                          {"to": row["grantor_contact"], "resend": True})
+        else:
+            svc.store.log("email_failed", rid,
+                          {"to": row["grantor_contact"], "resend": True})
+        return {"emailed": ok}
+
+    @app.post("/requests/{rid}/cancel")
+    def cancel_request(rid: str, key: str):
+        row = _operator_row(rid, key)
+        if row["status"] == "consented":
+            raise HTTPException(409, "already consented")
+        if row["status"] in ("pending", "emailed", "refused"):
+            svc.store.mark_cancelled(rid)
+            svc.store.log("request_cancelled", rid, {})
+        return {"status": "cancelled"}
+
+    @app.get("/requests/{rid}/status")
+    def request_status(rid: str, key: str):
+        row = _operator_row(rid, key)
+        st = row["status"]
+        if st in ("pending", "emailed") and \
+                dt.datetime.now(dt.timezone.utc) > \
+                dt.datetime.fromisoformat(row["expires_at"]):
+            st = "expired"
+        return {
+            "status": st,
+            "expires_at": row["expires_at"],
+            "evidence": row["evidence"],
+            "artifact": (json.loads(row["artifact"])
+                         if st == "consented" and row["artifact"] else None),
+        }
 
     @app.get("/audit")
     def audit(token: str = ""):
@@ -403,13 +491,21 @@ nessun contenuto di servizio, nessun dato di scansione passa da qui.</p>
 href='https://funkysys-org.github.io/permesso/'>permesso</a> · funkysys-org</footer>
 </body></html>"""
 
-    def _page_gone() -> str:
+    def _page_gone(message: str | None = None) -> str:
         return ("<html><head><meta charset='utf-8'>" + FAVICON +
                 f"<style>{PAGE_CSS}</style></head><body><h1>{LOGO} nullaosta</h1>"
-                "<div class='box'><p>Link scaduto, già usato o non valido.</p>"
+                f"<div class='box'><p>{message or 'Link scaduto, già usato o non valido.'}</p>"
                 "<p class='muted'>Se aspettavi una richiesta di autorizzazione, "
                 "chiedi al richiedente di generarne una nuova.</p>"
                 "</div></body></html>")
+
+    def _page_refused() -> str:
+        return f"""<html><head><meta charset='utf-8'>{FAVICON}<style>{PAGE_CSS}</style></head>
+<body><h1>{LOGO} nullaosta</h1><div class='box'>
+<p><b>Richiesta rifiutata.</b></p>
+<p>Il richiedente vedrà che non hai concesso l'autorizzazione.
+Puoi chiudere questa pagina.</p>
+</div></body></html>"""
 
     def _page_consent(row, token: str) -> str:
         subject = json.loads(row["subject"])
@@ -436,10 +532,18 @@ href='https://funkysys-org.github.io/permesso/'>permesso</a> · funkysys-org</fo
             email_block = f"""
 <h2>Opzione B — via e-mail (chi ha ricevuto il link autorizza)</h2>
 <div class='box'>
+<p>Stai autorizzando come <b>{_esc(row['grantor_contact'])}</b>.</p>
 <form method='post' action='/consent/{_esc(token)}/email'>
-<input type='email' name='email' placeholder='la tua email' required>
-<button type='submit'>Autorizzo</button>
+<button type='submit'>Autorizza</button>
+</form>
+<form method='post' action='/consent/{_esc(token)}/deny' style='margin-top:8px'>
+<input type='text' name='reason' placeholder='motivo del rifiuto (facoltativo)'>
+<button type='submit' class='sec'>Rifiuta</button>
 </form></div>"""
+        elif row["status"] == "pending":
+            email_block = ("<p class='muted'>Per autorizzare via e-mail, chiedi "
+                           "al richiedente di inviare il link alla tua "
+                           "casella.</p>")
         return f"""<html><head><meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
 {FAVICON}

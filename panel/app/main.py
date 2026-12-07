@@ -300,6 +300,8 @@ def create_app(settings: Settings | None = None,
         if not target:
             raise HTTPException(404)
         consent = store.consent_for_target(user["tenant_id"], tid)
+        if consent and consent["status"] == "pending":
+            consent = _sync_consent(user["tenant_id"], consent)
         expires = None
         if consent and consent["artifact"]:
             try:
@@ -357,6 +359,34 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(404)
         return RedirectResponse("/?m=Target+eliminato", status_code=303)
 
+    def _sync_consent(tenant_id: str, consent):
+        """Refresh a pending consent from the authority (best effort).
+
+        Mirrors refused/expired/cancelled into the panel so a request
+        does not stay "in attesa" forever; returns the fresh row.
+        """
+        try:
+            st = nullaosta_client.fetch_status(
+                settings.nullaosta_url, consent["request_id"],
+                consent["operator_secret"])
+        except nullaosta_client.ConsentError:
+            return consent
+        status = st.get("status")
+        if status == "consented" and st.get("artifact"):
+            store.mark_consent_authorized(
+                tenant_id, consent["id"], json.dumps(st["artifact"]))
+        elif status in ("refused", "expired", "cancelled"):
+            note = {"refused": "rifiutata dal proprietario",
+                    "expired": "scaduta",
+                    "cancelled": "annullata"}[status]
+            store.mark_consent_failed(tenant_id, consent["id"], note)
+        elif status == "emailed" and not consent["emailed"]:
+            store.mark_consent_emailed(tenant_id, consent["id"])
+        else:
+            return consent
+        return store.consent_for_target(
+            tenant_id, consent["target_id"]) or consent
+
     @app.post("/targets/{tid}/consent/request")
     def consent_request(request: Request, tid: str,
                         grantor_contact: str = Form(""),
@@ -384,10 +414,15 @@ def create_app(settings: Settings | None = None,
                 f"/targets/{tid}?m={str(exc)[:120]}", status_code=303)
         store.create_consent(user["tenant_id"], tid, req["request_id"],
                              req["consent_url"], req["operator_secret"],
-                             req.get("txt_name"), req.get("txt_value"))
+                             req.get("txt_name"), req.get("txt_value"),
+                             emailed=bool(req.get("emailed")))
+        if req.get("emailed"):
+            return RedirectResponse(
+                f"/targets/{tid}?m=Email+inviata+al+proprietario+-+"
+                "in+attesa+di+autorizzazione", status_code=303)
         return RedirectResponse(
-            f"/targets/{tid}?m=Richiesta+inviata:+condividi+il+link+col+proprietario",
-            status_code=303)
+            f"/targets/{tid}?m=Richiesta+creata:+email+non+inviata,"
+            "+condividi+il+link", status_code=303)
 
     @app.post("/targets/{tid}/consent/check")
     def consent_check(request: Request, tid: str):
@@ -398,6 +433,17 @@ def create_app(settings: Settings | None = None,
         consent = store.consent_for_target(user["tenant_id"], tid)
         if not consent or consent["status"] != "pending":
             return RedirectResponse(f"/targets/{tid}", status_code=303)
+        fresh = _sync_consent(user["tenant_id"], consent)
+        if fresh["status"] == "authorized":
+            return RedirectResponse(
+                f"/targets/{tid}?m=Autorizzazione+firmata+ricevuta+%E2%9C%93",
+                status_code=303)
+        if fresh["status"] == "failed":
+            note = fresh["note"] or "non concesso"
+            return RedirectResponse(
+                f"/targets/{tid}?m=Consenso+{urllib.parse.quote(note)}",
+                status_code=303)
+        # legacy authority without /status: fall back to the artifact
         try:
             artifact = nullaosta_client.fetch_artifact(
                 settings.nullaosta_url, consent["request_id"],
@@ -413,6 +459,51 @@ def create_app(settings: Settings | None = None,
         return RedirectResponse(
             f"/targets/{tid}?m=Autorizzazione+firmata+ricevuta+%E2%9C%93",
             status_code=303)
+
+    @app.post("/targets/{tid}/consent/resend")
+    def consent_resend(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        consent = store.consent_for_target(user["tenant_id"], tid)
+        if not consent or consent["status"] != "pending":
+            return RedirectResponse(f"/targets/{tid}", status_code=303)
+        try:
+            res = nullaosta_client.resend_request(
+                settings.nullaosta_url, consent["request_id"],
+                consent["operator_secret"], consent["consent_url"])
+        except nullaosta_client.ConsentError as exc:
+            return RedirectResponse(f"/targets/{tid}?m={str(exc)[:120]}",
+                                    status_code=303)
+        if res.get("emailed"):
+            store.mark_consent_emailed(user["tenant_id"], consent["id"])
+            return RedirectResponse(
+                f"/targets/{tid}?m=Email+reinviata", status_code=303)
+        return RedirectResponse(
+            f"/targets/{tid}?m=Invio+non+riuscito:+condividi+il+link",
+            status_code=303)
+
+    @app.post("/targets/{tid}/consent/cancel")
+    def consent_cancel(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        consent = store.consent_for_target(user["tenant_id"], tid)
+        if not consent or consent["status"] != "pending":
+            return RedirectResponse(f"/targets/{tid}", status_code=303)
+        try:
+            nullaosta_client.cancel_request(
+                settings.nullaosta_url, consent["request_id"],
+                consent["operator_secret"])
+        except nullaosta_client.ConsentError as exc:
+            return RedirectResponse(f"/targets/{tid}?m={str(exc)[:120]}",
+                                    status_code=303)
+        store.mark_consent_failed(user["tenant_id"], consent["id"],
+                                  "annullata")
+        return RedirectResponse(
+            f"/targets/{tid}?m=Richiesta+annullata", status_code=303)
 
     @app.post("/targets/{tid}/scan")
     def queue_scan(request: Request, tid: str):

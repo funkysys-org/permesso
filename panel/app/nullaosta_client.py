@@ -83,3 +83,38 @@ def fetch_artifact(base_url: str, request_id: str,
         if str(exc).startswith("409:"):
             return None                      # not consented yet
         raise
+
+
+def fetch_status(base_url: str, request_id: str,
+                 operator_secret: str) -> dict:
+    """The request's current status (pending/emailed/consented/
+    refused/expired/cancelled) plus the artifact when consented."""
+    url = (base_url.rstrip("/") + f"/requests/{request_id}/status"
+           f"?key={urllib.parse.quote(operator_secret)}")
+    status, body = _http("GET", url, timeout=5.0)
+    if status != 200 or not isinstance(body, dict):
+        raise ConsentError(f"unexpected status response ({status})")
+    return body
+
+
+def resend_request(base_url: str, request_id: str,
+                   operator_secret: str, consent_url: str) -> dict:
+    """Re-send the consent email for an existing request."""
+    url = (base_url.rstrip("/") + f"/requests/{request_id}/resend"
+           f"?key={urllib.parse.quote(operator_secret)}"
+           f"&url={urllib.parse.quote(consent_url, safe='')}")
+    status, body = _http("POST", url)
+    if status != 200 or not isinstance(body, dict):
+        raise ConsentError(f"unexpected resend response ({status})")
+    return body
+
+
+def cancel_request(base_url: str, request_id: str,
+                   operator_secret: str) -> dict:
+    """Cancel a pending request (the one-time link stops working)."""
+    url = (base_url.rstrip("/") + f"/requests/{request_id}/cancel"
+           f"?key={urllib.parse.quote(operator_secret)}")
+    status, body = _http("POST", url)
+    if status != 200 or not isinstance(body, dict):
+        raise ConsentError(f"unexpected cancel response ({status})")
+    return body

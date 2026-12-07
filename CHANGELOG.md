@@ -61,6 +61,15 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **consent: email approval flow v2.** The email is now
+  self-sufficient: it carries the DNS TXT record (when applicable)
+  and a one-time link; approval happens on the consent page (POST),
+  never by opening the link (mail scanners pre-open links), and no
+  longer requires re-typing the address. Explicit deny, resend and
+  cancel; distinct expired/used/invalid pages; the panel shows the
+  real delivery state, mirrors refused/expired/cancelled instead of
+  staying "pending", and auto-refreshes while waiting.
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped

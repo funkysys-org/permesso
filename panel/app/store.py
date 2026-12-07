@@ -111,6 +111,14 @@ class Store:
                 self.db.execute(
                     "ALTER TABLE scans ADD COLUMN origin TEXT NOT NULL"
                     " DEFAULT 'worker'")
+            ccols = {r["name"] for r in
+                     self.db.execute("PRAGMA table_info(consents)")}
+            if "emailed" not in ccols:
+                self.db.execute(
+                    "ALTER TABLE consents ADD COLUMN emailed INTEGER"
+                    " NOT NULL DEFAULT 0")
+            if "note" not in ccols:
+                self.db.execute("ALTER TABLE consents ADD COLUMN note TEXT")
             self.db.commit()
 
     def x(self, sql: str, params=()) -> sqlite3.Cursor:
@@ -371,13 +379,15 @@ class Store:
     # -- consents -------------------------------------------------------
     def create_consent(self, tenant_id: str, target_id: str, request_id: str,
                        consent_url: str, operator_secret: str,
-                       txt_name: str | None, txt_value: str | None) -> str:
+                       txt_name: str | None, txt_value: str | None,
+                       emailed: bool = False) -> str:
         cid = new_id()
         self.x("INSERT INTO consents (id,tenant_id,target_id,request_id,"
                " consent_url,operator_secret,txt_name,txt_value,status,"
-               " created_at) VALUES (?,?,?,?,?,?,?,?, 'pending',?)",
+               " emailed,created_at) VALUES (?,?,?,?,?,?,?,?, 'pending',?,?)",
                (cid, tenant_id, target_id, request_id, consent_url,
-                operator_secret, txt_name, txt_value, utcnow()))
+                operator_secret, txt_name, txt_value, 1 if emailed else 0,
+                utcnow()))
         return cid
 
     def consent_for_target(self, tenant_id: str, target_id: str):
@@ -392,8 +402,14 @@ class Store:
                " authorized_at=? WHERE tenant_id=? AND id=?",
                (artifact, utcnow(), tenant_id, consent_id))
 
-    def mark_consent_failed(self, tenant_id: str, consent_id: str) -> None:
-        self.x("UPDATE consents SET status='failed' WHERE tenant_id=? AND id=?",
+    def mark_consent_failed(self, tenant_id: str, consent_id: str,
+                            note: str = "") -> None:
+        self.x("UPDATE consents SET status='failed', note=?"
+               " WHERE tenant_id=? AND id=?",
+               (note, tenant_id, consent_id))
+
+    def mark_consent_emailed(self, tenant_id: str, consent_id: str) -> None:
+        self.x("UPDATE consents SET emailed=1 WHERE tenant_id=? AND id=?",
                (tenant_id, consent_id))
 
     # -- scans ----------------------------------------------------------

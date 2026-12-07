@@ -70,6 +70,11 @@ class Store:
         with self._lock:
             self.db.executescript(_SCHEMA)
             self.db.commit()
+            cols = {r["name"] for r in
+                    self.db.execute("PRAGMA table_info(requests)")}
+            if "note" not in cols:
+                self.db.execute("ALTER TABLE requests ADD COLUMN note TEXT")
+                self.db.commit()
             row = self.db.execute(
                 "SELECT hash FROM log ORDER BY seq DESC LIMIT 1").fetchone()
             self._head = row["hash"] if row else None
@@ -162,6 +167,17 @@ class Store:
             "UPDATE requests SET status='consented', evidence=?, evidence_at=?,"
             " grantor_email=?, artifact=? WHERE id=?",
             (evidence, utcnow(), grantor_email, artifact, rid))
+        self.db.commit()
+
+    def mark_refused(self, rid: str, note: str = "") -> None:
+        self.db.execute(
+            "UPDATE requests SET status='refused', note=? WHERE id=?",
+            (note, rid))
+        self.db.commit()
+
+    def mark_cancelled(self, rid: str) -> None:
+        self.db.execute(
+            "UPDATE requests SET status='cancelled' WHERE id=?", (rid,))
         self.db.commit()
 
     def close(self) -> None:
