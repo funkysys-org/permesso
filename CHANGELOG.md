@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.6 — 2026-12-07
+
+- **report: which checks actually ran.** The scan result now records
+  `used` alongside `skipped`/`errors` — the three partition the
+  selected adapters exactly. A check that runs but declines its target
+  (e.g. the wordpress adapter on a non-WordPress site) is a skip with
+  a reason, never a silent pass: "nothing found" can no longer be
+  confused with "never looked". The HTML report shows a
+  "Checks run (N)" / "Controlli eseguiti (N)" notice above the skipped
+  block; the CLI prints a `used: ...` line; legacy result documents
+  render unchanged.
+
 ## 0.6.5 — 2026-12-07
 
 - **lynis adapter: honest skips + a dedup data-loss fix.** (a) lynis
