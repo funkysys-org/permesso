@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Lynis — {{ target.host }} — permesso platform{% endblock %}
+{% block body %}
+<div class="card">
+<h2>Audit del server con Lynis — {{ target.host }}</h2>
+<p class="muted">Lynis analizza l'hardening del sistema operativo <b>sul server stesso</b>:
+SSH, permessi dei file, kernel, servizi. Questo pannello non entra mai nei tuoi server
+(niente credenziali SSH da queste parti, per scelta di design): l'audit lo lanci tu sul
+server, poi carichi qui il risultato — finisce nella stessa storia del target, con drift
+e confronto nel tempo.</p>
+</div>
+
+<div class="card">
+<h2>I passi (sul server, via SSH)</h2>
+<ol>
+  <li>Installa Lynis (Debian/Ubuntu: <code>sudo apt install lynis</code>;
+      altre distribuzioni: <a href="https://cisofy.com/download/lynis/">cisofy.com/download/lynis</a>)</li>
+  <li>Installa permesso: <code>pip install permesso</code>
+      <span class="muted">(su Debian: <code>pipx install permesso</code>)</span></li>
+  <li>Autorizza la scansione — è il tuo server, l'autorizzazione la firmi tu:
+      <pre>permesso authorize --target {{ target.host }} --owner tu@tua-email.it</pre></li>
+  <li>Lancia l'audit completo (con <code>sudo</code>: senza root Lynis è limitato):
+      <pre>sudo permesso scan --target {{ target.host }} --adapters lynis \
+  --out report.html --json scan.json --plain-language --lang it</pre></li>
+  <li>Scarica dal server i due file (<code>scan.json</code> e <code>report.html</code>)
+      e caricali qui sotto.</li>
+</ol>
+<p class="muted"><b>Licenza:</b> Lynis è GPLv3 e gira come programma esterno sul tuo
+server; permesso legge solo il suo report — nessun codice GPL entra in permesso.</p>
+</div>
+
+<div class="card">
+<h2>Carica il risultato</h2>
+<form method="post" action="/targets/{{ target.id }}/scans/import" enctype="multipart/form-data">
+  <label>scan.json <span class="muted">(obbligatorio — generato dal comando qui sopra)</span></label>
+  <input type="file" name="scan_json" accept=".json,application/json" required>
+  <label>report.html <span class="muted">(opzionale — così il report si apre anche dal pannello)</span></label>
+  <input type="file" name="report" accept=".html,text/html">
+  <p><button type="submit">Importa scansione</button>
+  <span class="muted">lo <code>host</code> nello scan.json deve essere
+  <b>{{ target.host }}</b> — usa quello nel comando</span></p>
+</form>
+</div>
+
+<p><a class="btn sec" href="/targets/{{ target.id }}">← Torna al target</a></p>
+{% endblock %}

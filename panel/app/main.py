@@ -11,7 +11,7 @@ import os
 import time
 from dataclasses import dataclass
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
@@ -315,6 +315,8 @@ def create_app(settings: Settings | None = None,
                 "running": '<span class="badge b-wait">in corso</span>',
                 "failed": '<span class="badge b-bad">fallita</span>',
             }.get(s["status"], f'<span class="badge b-mut">{s["status"]}</span>')
+            if s["origin"] == "import":
+                status_badge += ' <span class="badge b-mut">⤓ importata</span>'
             drift_html = ""
             if s["drift"]:
                 d = json.loads(s["drift"])
@@ -429,6 +431,85 @@ def create_app(settings: Settings | None = None,
         if not scan or not scan["report"]:
             raise HTTPException(404)
         return HTMLResponse(scan["report"])
+
+    # ---- lynis: run on the server, import the result ---------------
+    @app.get("/targets/{tid}/lynis", response_class=HTMLResponse)
+    def lynis_page(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        return page(request, "lynis.html", target=target)
+
+    @app.post("/targets/{tid}/scans/import")
+    async def import_scan(request: Request, tid: str,
+                          scan_json: UploadFile = File(...),
+                          report: UploadFile | None = File(None)):
+        """A lynis scan ran ON the server (its owner authorized it there,
+        with their own permesso gate) lands in the same target history:
+        counts + drift + report, marked as imported."""
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        raw = await scan_json.read()
+        if len(raw) > 5_000_000:
+            return RedirectResponse(
+                f"/targets/{tid}/lynis?m=scan.json+troppo+grande"
+                "+(max+5MB)", status_code=303)
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            return RedirectResponse(
+                f"/targets/{tid}/lynis?m=Il+file+non+%C3%A8+uno+scan.json"
+                "+valido", status_code=303)
+        if (not isinstance(doc, dict) or not isinstance(doc.get("findings"), list)
+                or not isinstance(doc.get("counts"), dict)
+                or not doc.get("host")):
+            return RedirectResponse(
+                f"/targets/{tid}/lynis?m=scan.json+non+valido:+manca"
+                "+host/findings/counts", status_code=303)
+        if str(doc["host"]).lower().strip() != target["host"].lower().strip():
+            return RedirectResponse(
+                f"/targets/{tid}/lynis?m=Lo+scan.json+%C3%A8+di"
+                f"+%22{str(doc['host'])[:60]}%22,+non+di+{target['host']}",
+                status_code=303)
+        report_html = None
+        if report is not None:
+            rraw = await report.read()
+            if len(rraw) > 10_000_000:
+                return RedirectResponse(
+                    f"/targets/{tid}/lynis?m=report.html+troppo+grande"
+                    "+(max+10MB)", status_code=303)
+            if rraw.strip():
+                report_html = rraw.decode("utf-8", "replace")
+        # drift vs the previous completed scan of this target
+        prev_json = store.previous_scan_json(
+            user["tenant_id"], tid, before_scan_id="")
+        drift = None
+        if prev_json:
+            try:
+                from permesso import history
+                d = history.diff(json.loads(prev_json), doc)
+                drift = {"added": len(d["added"]),
+                         "resolved": len(d["resolved"]), "kept": d["kept"],
+                         "new_critical": sum(
+                             1 for f in d["added"]
+                             if f.get("severity") == "CRITICAL"),
+                         "new_high": sum(
+                             1 for f in d["added"]
+                             if f.get("severity") == "HIGH")}
+            except Exception:
+                drift = None
+        sid = store.import_scan(user["tenant_id"], tid,
+                                doc.get("counts", {}),
+                                drift, report_html, raw.decode("utf-8",
+                                                              "replace"))
+        if drift and (drift.get("new_critical") or drift.get("new_high")):
+            worker._maybe_alert(store.tenant(user["tenant_id"]), target,
+                                {"id": sid}, drift)
+        return RedirectResponse(f"/scans/{sid}?m=Scansione+importata",
+                                status_code=303)
 
     # ---- platform admin ------------------------------------------------
     @app.get("/admin", response_class=HTMLResponse)

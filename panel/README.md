@@ -113,6 +113,25 @@ più pagati). **Fail-closed**: un piano sconosciuto/errato degrada al set
 minimo (solo passive) — mai il contrario. L'admin cambia piano a un
 tenant esistente dalla tabella /admin.
 
+## Lynis: audit del server, lanciato dal cliente
+
+Lynis (GPLv3) audita l'hardening del **sistema operativo sul server
+target** — per design il panel NON entra mai nei server dei clienti
+(nessuna credenziale SSH, nessuna esecuzione remota). La pagina
+`/targets/<id>/lynis` guida il proprietario: installare lynis sul
+server, autorizzare (`permesso authorize`, è la sua macchina), lanciare
+`sudo permesso scan --adapters lynis` lì, e caricare qui i due file
+(`POST /targets/<id>/scans/import`: scan.json obbligatorio, report.html
+opzionale). La scansione importata entra nella **stessa storia del
+target** (counts, drift con history.diff, report servibile, badge
+"⤓ importata") e gli alert via email su nuovi CRITICAL/HIGH valgono
+anche per le import. Validazioni: JSON permesso riconosciuto
+(host/findings/counts), host combaciante col target (rifiuto esplicito
+nomitando entrambi), cap 5MB/10MB. L'adapter lynis della CLI (0.6.5)
+non ha silenzi: report mancante o non riconosciuto = skip con motivo, e
+i finding portano l'id del test lynis (fix dedup: i titoli generici
+collassavano warning distinti in uno solo).
+
 ## Attribuzione (richiesta dalla licenza di testssl.sh)
 
 testssl.sh è GPLv2 e gira come processo esterno; chi offre uno scanner

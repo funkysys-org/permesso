@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS scans (
     tenant_id TEXT NOT NULL,
     target_id TEXT NOT NULL,
     status TEXT NOT NULL,          -- queued | running | done | failed
+    origin TEXT NOT NULL DEFAULT 'worker',  -- 'worker' | 'import' (lynis)
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT,
@@ -104,6 +105,12 @@ class Store:
                 self.db.execute(
                     "ALTER TABLE tenants ADD COLUMN plan TEXT NOT NULL"
                     " DEFAULT 'pilot'")
+            scols = {r["name"] for r in
+                     self.db.execute("PRAGMA table_info(scans)")}
+            if "origin" not in scols:
+                self.db.execute(
+                    "ALTER TABLE scans ADD COLUMN origin TEXT NOT NULL"
+                    " DEFAULT 'worker'")
             self.db.commit()
 
     def x(self, sql: str, params=()) -> sqlite3.Cursor:
@@ -302,6 +309,22 @@ class Store:
     def fail_scan(self, scan_id: str, error: str) -> None:
         self.x("UPDATE scans SET status='failed', finished_at=?, error=?"
                " WHERE id=?", (utcnow(), error[:500], scan_id))
+
+    def import_scan(self, tenant_id: str, target_id: str, counts: dict,
+                    drift: dict | None, report: str | None,
+                    scan_json: str) -> str:
+        """A scan that ran elsewhere (lynis on the target server) lands
+        in the same target history: status done, origin 'import'."""
+        sid = new_id()
+        self.x(
+            "INSERT INTO scans (id,tenant_id,target_id,status,origin,"
+            " created_at,started_at,finished_at,counts,drift,report,"
+            " scan_json) VALUES (?,?,?, 'done', 'import', ?,?,?,?,?,?,?)",
+            (sid, tenant_id, target_id, utcnow(), utcnow(), utcnow(),
+             json.dumps(counts),
+             json.dumps(drift) if drift is not None else None,
+             report, scan_json))
+        return sid
 
     def close(self):
         self.db.close()

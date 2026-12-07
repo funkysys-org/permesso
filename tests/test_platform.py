@@ -524,6 +524,85 @@ class PlatformFlowTest(unittest.TestCase):
         self.assertEqual(r.status_code, 303)
         self.assertEqual(self.store.tenants()[1]["plan"], "pilot")
 
+    def test_lynis_import_flow(self):
+        """The lynis flow: help page names the host, a valid upload
+        lands in the target history (origin=import, counts, report,
+        drift on the second upload), wrong hosts and garbage are
+        refused by name."""
+        temp_pw = self._admin_setup()
+        self._login_tenant(temp_pw)
+        c = self.client
+        c.post("/targets", data={"host": "lynis.example.com",
+                                 "adapters": ["passive"]})
+        tid = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
+        # the help page speaks about THIS target
+        r = c.get(f"/targets/{tid}/lynis")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("lynis.example.com", r.text)
+        self.assertIn("apt install lynis", r.text)
+        # wrong-host scan.json refused, naming both sides
+        wrong = json.dumps({"host": "other.example.com", "counts": {},
+                            "findings": []})
+        r = c.post(f"/targets/{tid}/scans/import",
+                   files={"scan_json": ("scan.json", wrong)},
+                   follow_redirects=False)
+        self.assertIn("other.example.com", r.headers["location"])
+        self.assertIn("lynis.example.com", r.headers["location"])
+        # non-JSON refused
+        r = c.post(f"/targets/{tid}/scans/import",
+                   files={"scan_json": ("scan.json", b"not json")},
+                   follow_redirects=False)
+        self.assertIn("non", r.headers["location"])
+        # valid import → done, origin=import, report stored, no drift yet
+        doc1 = json.dumps({
+            "product": "permesso", "host": "lynis.example.com",
+            "counts": {"HIGH": 2, "LOW": 1},
+            "findings": [
+                {"id": "aaa", "severity": "HIGH", "source": "lynis",
+                 "title": "Lynis warning: SSH-7408",
+                 "target": "lynis.example.com"},
+                {"id": "bbb", "severity": "HIGH", "source": "lynis",
+                 "title": "Lynis warning: CRYP-7902",
+                 "target": "lynis.example.com"},
+                {"id": "ccc", "severity": "LOW", "source": "lynis",
+                 "title": "Lynis hardening suggestion: FILE-6363",
+                 "target": "lynis.example.com"}],
+        })
+        r = c.post(f"/targets/{tid}/scans/import",
+                   files={"scan_json": ("scan.json", doc1),
+                          "report": ("report.html",
+                                     b"<html>lynis report</html>")},
+                   follow_redirects=False)
+        self.assertEqual(r.status_code, 303, r.text)
+        sid = r.headers["location"].split("?")[0].rsplit("/", 1)[1]
+        scan = self.store.scan(self.store.tenants()[0]["id"], sid)
+        self.assertEqual(scan["status"], "done")
+        self.assertEqual(scan["origin"], "import")
+        self.assertEqual(json.loads(scan["counts"]), {"HIGH": 2, "LOW": 1})
+        self.assertIn("lynis report", scan["report"])
+        self.assertIsNone(scan["drift"])          # first scan: no drift
+        # second import → drift computed (bbb resolved)
+        doc2 = json.dumps({
+            "product": "permesso", "host": "lynis.example.com",
+            "counts": {"HIGH": 1, "LOW": 1},
+            "findings": [f for f in json.loads(doc1)["findings"]
+                         if f["id"] != "bbb"],
+        })
+        r = c.post(f"/targets/{tid}/scans/import",
+                   files={"scan_json": ("scan.json", doc2)},
+                   follow_redirects=False)
+        sid2 = r.headers["location"].split("?")[0].rsplit("/", 1)[1]
+        scan2 = self.store.scan(self.store.tenants()[0]["id"], sid2)
+        drift = json.loads(scan2["drift"])
+        self.assertEqual(drift["resolved"], 1)
+        self.assertEqual(drift["added"], 0)
+        # the target page marks both as imported, the report is servable
+        html = c.get(f"/targets/{tid}").text
+        self.assertEqual(html.count("importata"), 2)
+        r = c.get(f"/scans/{sid}/report")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("lynis report", r.text)
+
     def test_login_throttle_and_bad_credentials(self):
         c = self.client
         for _ in range(5):

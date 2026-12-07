@@ -30,6 +30,8 @@
   </p>
   <p><button type="submit" class="sec">Salva strumenti</button></p>
 </form>
+<p><a class="btn sec" href="/targets/{{ target.id }}/lynis">Audit del server (Lynis) →</a>
+   <span class="muted">hardening del sistema, lanciato da te sul server e importato qui</span></p>
 </div>
 
 {% if consent and consent.status == 'pending' %}

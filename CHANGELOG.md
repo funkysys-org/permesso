@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.5 — 2026-12-07
+
+- **lynis adapter: honest skips + a dedup data-loss fix.** (a) lynis
+  installed but never run (no `lynis-report.dat`) and an unrecognized
+  report used to produce a SILENT zero-finding audit; both are now
+  recorded skips with the exact remedy ("esegui 'lynis audit system'
+  sul server…") via the runtime-skip channel. (b) REAL bug found by
+  the new adapter tests: findings dedupe on
+  (source, title, target), so the generic titles "Lynis warning" /
+  "Lynis hardening suggestion" COLLAPSED multiple distinct findings
+  into one — distinct lynis warnings were silently dropped. Titles now
+  carry the lynis test id ("Lynis warning: SSH-7408"), unique and
+  more readable. First lynis test module (4 tests).
+
 ## 0.6.4 — 2026-12-07
 
 - **Port-scope consent: the grantor authorizes specific ports — and the
