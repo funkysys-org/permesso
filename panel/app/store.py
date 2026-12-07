@@ -212,15 +212,25 @@ class Store:
         return self.x("SELECT * FROM targets WHERE tenant_id=? AND id=?",
                       (tenant_id, target_id)).fetchone()
 
-    def delete_target(self, tenant_id: str, target_id: str) -> bool:
+    def delete_target(self, tenant_id: str, target_id: str) -> str:
         """Delete a target and everything attached to it (consents,
-        scans). Returns False if the target is not this tenant's."""
+        scans). Returns 'deleted', 'not_found' (not this tenant's
+        target) or 'busy' (a scan is queued/running — deleting would
+        orphan the worker's writes). The existence check, the busy
+        check and the deletes share one lock section: a concurrent
+        enqueue cannot slip between them."""
         with self._lock:
             row = self.db.execute(
                 "SELECT id FROM targets WHERE tenant_id=? AND id=?",
                 (tenant_id, target_id)).fetchone()
             if not row:
-                return False
+                return "not_found"
+            busy = self.db.execute(
+                "SELECT 1 FROM scans WHERE tenant_id=? AND target_id=?"
+                " AND status IN ('queued','running') LIMIT 1",
+                (tenant_id, target_id)).fetchone()
+            if busy:
+                return "busy"
             self.db.execute(
                 "DELETE FROM scans WHERE tenant_id=? AND target_id=?",
                 (tenant_id, target_id))
@@ -231,7 +241,7 @@ class Store:
                 "DELETE FROM targets WHERE tenant_id=? AND id=?",
                 (tenant_id, target_id))
             self.db.commit()
-            return True
+            return "deleted"
 
     # -- consents -------------------------------------------------------
     def create_consent(self, tenant_id: str, target_id: str, request_id: str,
@@ -262,12 +272,23 @@ class Store:
                (tenant_id, consent_id))
 
     # -- scans ----------------------------------------------------------
-    def create_scan(self, tenant_id: str, target_id: str) -> str:
-        sid = new_id()
-        self.x("INSERT INTO scans (id,tenant_id,target_id,status,created_at)"
-               " VALUES (?,?,?, 'queued',?)",
-               (sid, tenant_id, target_id, utcnow()))
-        return sid
+    def create_scan(self, tenant_id: str, target_id: str) -> str | None:
+        """Queue a scan, or return None if the target is not this
+        tenant's (deleted between the route guard and the enqueue —
+        the caller must 404 honestly instead of creating an orphan)."""
+        with self._lock:
+            row = self.db.execute(
+                "SELECT id FROM targets WHERE tenant_id=? AND id=?",
+                (tenant_id, target_id)).fetchone()
+            if not row:
+                return None
+            sid = new_id()
+            self.db.execute(
+                "INSERT INTO scans (id,tenant_id,target_id,status,created_at)"
+                " VALUES (?,?,?, 'queued',?)",
+                (sid, tenant_id, target_id, utcnow()))
+            self.db.commit()
+            return sid
 
     def next_queued_scan(self):
         with self._lock:

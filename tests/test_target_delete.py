@@ -97,6 +97,43 @@ class TargetDeleteTests(unittest.TestCase):
         self.assertIn(f'action="/targets/{tid}/delete"', page.text)
         self.assertIn("Elimina", page.text)
 
+    # -- race hardening (reviewer follow-up) ----------------------------
+    def test_delete_blocked_while_scan_is_running(self):
+        self._login()
+        tid = self._target()
+        sid = self.store.create_scan(self.tid, tid)
+        self.store.x("UPDATE scans SET status='running' WHERE id=?", (sid,))
+        r = self.client.post(f"/targets/{tid}/delete",
+                             follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertIn(f"/targets/{tid}", r.headers["location"])
+        self.assertIsNotNone(self.store.target(self.tid, tid))
+
+    def test_create_scan_refuses_missing_target(self):
+        self.assertIsNone(
+            self.store.create_scan(self.tid, "no-such-target"))
+
+    def test_delete_target_contract(self):
+        tid = self._target()
+        self.assertEqual(self.store.delete_target(self.tid, tid), "deleted")
+        self.assertEqual(self.store.delete_target(self.tid, tid),
+                         "not_found")
+
+    def test_delete_target_busy_contract(self):
+        tid = self._target()
+        self.store.create_scan(self.tid, tid)
+        self.assertEqual(self.store.delete_target(self.tid, tid), "busy")
+        self.assertIsNotNone(self.store.target(self.tid, tid))
+
+    def test_orphan_scan_is_invisible_in_platform_recent(self):
+        self.store.x(
+            "INSERT INTO scans (id,tenant_id,target_id,status,created_at)"
+            " VALUES (?,?,?, 'done', ?)",
+            ("orphan1", self.tid, "missing-target",
+             "2026-01-01T00:00:00+00:00"))
+        ids = [r["id"] for r in self.store.recent_scans_all()]
+        self.assertNotIn("orphan1", ids)
+
 
 if __name__ == "__main__":
     unittest.main()

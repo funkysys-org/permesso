@@ -341,12 +341,13 @@ def create_app(settings: Settings | None = None,
         target = store.target(user["tenant_id"], tid)
         if not target:
             raise HTTPException(404)
-        scans = store.scans_of_target(user["tenant_id"], tid)
-        if any(s["status"] in ("queued", "running") for s in scans):
+        result = store.delete_target(user["tenant_id"], tid)
+        if result == "busy":
             return RedirectResponse(
                 f"/targets/{tid}?m=Scansione+in+corso:+"
                 "attendi+prima+di+eliminare", status_code=303)
-        store.delete_target(user["tenant_id"], tid)
+        if result == "not_found":
+            raise HTTPException(404)
         return RedirectResponse("/?m=Target+eliminato", status_code=303)
 
     @app.post("/targets/{tid}/consent/request")
@@ -418,6 +419,9 @@ def create_app(settings: Settings | None = None,
                 f"/targets/{tid}?m=Serve+prima+un'+autorizzazione+valida",
                 status_code=303)
         sid = store.create_scan(user["tenant_id"], tid)
+        if sid is None:
+            # target deleted between the guard and the enqueue
+            raise HTTPException(404)
         return RedirectResponse(f"/scans/{sid}", status_code=303)
 
     @app.get("/scans/{sid}", response_class=HTMLResponse)

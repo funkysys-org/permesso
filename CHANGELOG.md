@@ -20,6 +20,13 @@
   queued/running scan blocks the delete with an explicit message
   (no orphan worker writes). Same tenant guard as create/scan.
 
+- **panel: target delete/enqueue race closed.** The busy check
+  moved inside `delete_target`'s lock (returns `deleted` /
+  `not_found` / `busy`), and `create_scan` now refuses a target
+  deleted between the route guard and the enqueue (honest 404
+  instead of an orphan row). Orphan scans are invisible in the
+  platform view (the INNER JOIN on targets) — pinned by a test.
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped
