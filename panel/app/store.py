@@ -212,6 +212,27 @@ class Store:
         return self.x("SELECT * FROM targets WHERE tenant_id=? AND id=?",
                       (tenant_id, target_id)).fetchone()
 
+    def delete_target(self, tenant_id: str, target_id: str) -> bool:
+        """Delete a target and everything attached to it (consents,
+        scans). Returns False if the target is not this tenant's."""
+        with self._lock:
+            row = self.db.execute(
+                "SELECT id FROM targets WHERE tenant_id=? AND id=?",
+                (tenant_id, target_id)).fetchone()
+            if not row:
+                return False
+            self.db.execute(
+                "DELETE FROM scans WHERE tenant_id=? AND target_id=?",
+                (tenant_id, target_id))
+            self.db.execute(
+                "DELETE FROM consents WHERE tenant_id=? AND target_id=?",
+                (tenant_id, target_id))
+            self.db.execute(
+                "DELETE FROM targets WHERE tenant_id=? AND id=?",
+                (tenant_id, target_id))
+            self.db.commit()
+            return True
+
     # -- consents -------------------------------------------------------
     def create_consent(self, tenant_id: str, target_id: str, request_id: str,
                        consent_url: str, operator_secret: str,

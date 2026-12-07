@@ -85,4 +85,13 @@
 </form>
 {% endif %}
 </div>
+
+<div class="card">
+<h2>Zona pericolosa</h2>
+<form method="post" action="/targets/{{ target.id }}/delete"
+      onsubmit="return confirm('Eliminare definitivamente questo target con consensi e storico scansioni?')">
+  <p><button type="submit" class="danger">Elimina target</button>
+  <span class="muted">rimuove target, consensi e storico scansioni — irreversibile</span></p>
+</form>
+</div>
 {% endblock %}

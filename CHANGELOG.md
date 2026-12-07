@@ -13,6 +13,13 @@
   passes 175/175 twice with a stale 0.5.0 CLI forced first on PATH
   (the environment that failed deterministically before).
 
+- **panel: delete a target from the web UI.** The target detail
+  page gains a "Zona pericolosa" with an Elimina target button
+  (confirm dialog). Deletion removes the target together with its
+  consents and scan history; cross-tenant deletes are a 404; a
+  queued/running scan blocks the delete with an explicit message
+  (no orphan worker writes). Same tenant guard as create/scan.
+
 ## 0.6.7 — 2026-12-07
 
 - **report: well-formed skipped items.** A refactor in 0.6.6 dropped

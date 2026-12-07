@@ -335,6 +335,20 @@ def create_app(settings: Settings | None = None,
                     consent_expires=expires, scans=scans,
                     panel_adapters=allowed, current_adapters=current)
 
+    @app.post("/targets/{tid}/delete")
+    def delete_target(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        scans = store.scans_of_target(user["tenant_id"], tid)
+        if any(s["status"] in ("queued", "running") for s in scans):
+            return RedirectResponse(
+                f"/targets/{tid}?m=Scansione+in+corso:+"
+                "attendi+prima+di+eliminare", status_code=303)
+        store.delete_target(user["tenant_id"], tid)
+        return RedirectResponse("/?m=Target+eliminato", status_code=303)
+
     @app.post("/targets/{tid}/consent/request")
     def consent_request(request: Request, tid: str,
                         grantor_contact: str = Form(""),
