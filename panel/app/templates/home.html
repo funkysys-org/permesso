@@ -31,6 +31,15 @@
   <input name="label" placeholder="es. Cliente Rossi — sito vetrina" style="width:70%">
   <label>Porte (default 80,443)</label>
   <input name="ports" placeholder="80,443" style="width:30%">
+  <label>Strumenti di scansione</label>
+  <p>
+  {% for a in panel_adapters %}
+    <label style="display:inline-block;margin-right:1.2em">
+      <input type="checkbox" name="adapters" value="{{ a }}"
+             {% if a in default_adapters %}checked{% endif %}> {{ a }}
+    </label>
+  {% endfor %}
+  </p>
   <p><button type="submit">Aggiungi</button></p>
 </form>
 </div>

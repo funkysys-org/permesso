@@ -16,6 +16,22 @@
 {% endif %}
 </div>
 
+<div class="card">
+<h2>Strumenti di scansione</h2>
+<p class="muted">Questi controlli girano su <b>{{ target.host }}</b> — deseleziona ciò che non serve (es. wordpress su siti non-WP: verrà comunque saltato da solo se il fingerprint è negativo).</p>
+<form method="post" action="/targets/{{ target.id }}/adapters">
+  <p>
+  {% for a in panel_adapters %}
+    <label style="display:inline-block;margin-right:1.2em">
+      <input type="checkbox" name="adapters" value="{{ a }}"
+             {% if a in current_adapters %}checked{% endif %}> {{ a }}
+    </label>
+  {% endfor %}
+  </p>
+  <p><button type="submit" class="sec">Salva strumenti</button></p>
+</form>
+</div>
+
 {% if consent and consent.status == 'pending' %}
 <div class="card">
 <h2>Ottenere il consenso</h2>

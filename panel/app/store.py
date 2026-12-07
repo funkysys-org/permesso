@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS targets (
     host TEXT NOT NULL,
     label TEXT NOT NULL DEFAULT '',
     ports TEXT NOT NULL DEFAULT '80,443',
+    adapters TEXT,                    -- NULL => panel default (SCAN_ADAPTERS)
     created_at TEXT NOT NULL,
     UNIQUE (tenant_id, host)
 );
@@ -89,6 +90,13 @@ class Store:
         self.db.row_factory = sqlite3.Row
         with self._lock:
             self.db.executescript(_SCHEMA)
+            # migration for live databases created before per-target
+            # adapter selection (CREATE TABLE IF NOT EXISTS never adds
+            # columns to an existing table)
+            cols = {r["name"] for r in
+                    self.db.execute("PRAGMA table_info(targets)")}
+            if "adapters" not in cols:
+                self.db.execute("ALTER TABLE targets ADD COLUMN adapters TEXT")
             self.db.commit()
 
     def x(self, sql: str, params=()) -> sqlite3.Cursor:
@@ -164,12 +172,18 @@ class Store:
 
     # -- targets --------------------------------------------------------
     def create_target(self, tenant_id: str, host: str, label: str,
-                      ports: str) -> str:
+                      ports: str, adapters: str | None = None) -> str:
         tid = new_id()
-        self.x("INSERT INTO targets (id,tenant_id,host,label,ports,created_at)"
-               " VALUES (?,?,?,?,?,?)",
-               (tid, tenant_id, host.strip().lower(), label, ports, utcnow()))
+        self.x("INSERT INTO targets (id,tenant_id,host,label,ports,adapters,"
+               " created_at) VALUES (?,?,?,?,?,?,?)",
+               (tid, tenant_id, host.strip().lower(), label, ports,
+                adapters, utcnow()))
         return tid
+
+    def set_target_adapters(self, tenant_id: str, target_id: str,
+                            adapters: str) -> None:
+        self.x("UPDATE targets SET adapters=? WHERE tenant_id=? AND id=?",
+               (adapters, tenant_id, target_id))
 
     def targets(self, tenant_id: str):
         return self.x("SELECT * FROM targets WHERE tenant_id=? ORDER BY created_at",

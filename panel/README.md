@@ -76,7 +76,9 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
 - il worker gira `permesso scan` in subprocess con HOME monouso:
   artifact + trusted key scritti lì, cancellati con la workdir;
   adapter **passive + wordpress (integrati) + testssl.sh (nell'immagine,
-  processo esterno GPL)** — configurabili via `SCAN_ADAPTERS`;
+  processo esterno GPL)** — selezionabili **per target** dalla UI
+  (checkbox alla creazione e dalla pagina target, allowlist, almeno uno
+  obbligatorio), con default pannello via `SCAN_ADAPTERS`;
   timeout 600s configurabile (`SCAN_TIMEOUT`); nuclei è la porta
   successiva (immagine più pesante + setup dei template esplicito)
 - il platform NON implementa crittografia: verifica il gate di

@@ -5,7 +5,8 @@ authorization is written to <home>/.permesso/authorizations/<target>.auth.json
 and the issuer's pinned public key to <home>/.permesso/trusted-authorities/
 — then `permesso scan` runs as a subprocess with that HOME. permesso's own
 gate does the verification; the platform never implements crypto itself.
-The subprocess runs with a hard timeout, passive adapters only (Phase A).
+The subprocess runs with a hard timeout. Adapter sets are per-target
+(selected in the web UI) with a panel-wide default (SCAN_ADAPTERS).
 """
 from __future__ import annotations
 
@@ -98,11 +99,14 @@ class Worker:
         (trust_dir / f"{kid}.pub").write_bytes(self.issuer_pubkey)
         out_html = pathlib.Path(workdir) / "report.html"
         out_json = pathlib.Path(workdir) / "scan.json"
+        # per-target tool selection (web UI); NULL falls back to the
+        # panel default (SCAN_ADAPTERS)
+        adapters = target["adapters"] or self.adapters
         cmd = [
             "permesso", "scan",
             "--target", target["host"],
             "--ports", target["ports"] or "80,443",
-            "--adapters", self.adapters,
+            "--adapters", adapters,
             "--plain-language",
             "--lang", tenant["lang"] or "it",
             "--out", str(out_html),

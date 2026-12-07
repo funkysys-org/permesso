@@ -137,7 +137,9 @@ class PlatformFlowTest(unittest.TestCase):
         # add the demo target
         r = c.post("/targets", data={"host": f"127.0.0.1",
                                      "label": "demo debole",
-                                     "ports": str(self.port)},
+                                     "ports": str(self.port),
+                                     "adapters": ["passive", "wordpress",
+                                                  "testssl"]},
                    follow_redirects=False)
         self.assertEqual(r.status_code, 303, r.text)
         tid = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
@@ -210,7 +212,8 @@ class PlatformFlowTest(unittest.TestCase):
         temp_pw = self._admin_setup()
         self._login_tenant(temp_pw)
         c = self.client
-        c.post("/targets", data={"host": "a.example.com"})
+        c.post("/targets", data={"host": "a.example.com",
+                                "adapters": ["passive"]})
         # tenant A's target id
         tid_a = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
         # create a second tenant + user
@@ -229,7 +232,8 @@ class PlatformFlowTest(unittest.TestCase):
         temp_pw = self._admin_setup()
         self._login_tenant(temp_pw)
         c = self.client
-        c.post("/targets", data={"host": "unauthorized.example.com"})
+        c.post("/targets", data={"host": "unauthorized.example.com",
+                                "adapters": ["passive"]})
         tid = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
         r = c.post(f"/targets/{tid}/scan", follow_redirects=False)
         self.assertIn("autorizzazione", r.headers["location"])
@@ -241,7 +245,8 @@ class PlatformFlowTest(unittest.TestCase):
         # a tenant flow produces one consent request on the authority side
         self._login_tenant(temp_pw)
         c = self.client
-        c.post("/targets", data={"host": "audited.example.com"})
+        c.post("/targets", data={"host": "audited.example.com",
+                                "adapters": ["passive"]})
         tid = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
         c.post(f"/targets/{tid}/consent/request",
                data={"grantor_contact": "", "days": 30})
@@ -269,7 +274,8 @@ class PlatformFlowTest(unittest.TestCase):
         temp_pw = self._admin_setup()
         self._login_tenant(temp_pw)
         c = self.client
-        c.post("/targets", data={"host": "persist.example.com"})
+        c.post("/targets", data={"host": "persist.example.com",
+                                "adapters": ["passive"]})
         import sqlite3 as sq
         con = sq.connect(str(Path(self.tmp) / "p" / "platform.db"))
         try:
@@ -298,13 +304,119 @@ class PlatformFlowTest(unittest.TestCase):
         self.assertEqual(rows, [])
         # valid forms normalize correctly
         c.post("/targets", data={"host": "okports.example.com",
-                                 "ports": "443"})
+                                 "ports": "443",
+                                 "adapters": ["passive"]})
         c.post("/targets", data={"host": "spaceports.example.com",
-                                 "ports": "80, 443"})
+                                 "ports": "80, 443",
+                                 "adapters": ["passive"]})
         tid = self.store.tenants()[0]["id"]
         got = {t["host"]: t["ports"] for t in self.store.targets(tid)}
         self.assertEqual(got.get("okports.example.com"), "443")
         self.assertEqual(got.get("spaceports.example.com"), "80,443")
+
+    def test_target_adapters_ui_flow(self):
+        """Per-target tool selection: checkboxes at creation, editable
+        from the target page, allowlist-validated, at least one."""
+        temp_pw = self._admin_setup()
+        self._login_tenant(temp_pw)
+        c = self.client
+        # create with a subset
+        r = c.post("/targets", data={"host": "tools.example.com",
+                                     "adapters": ["passive", "wordpress"]},
+                   follow_redirects=False)
+        self.assertEqual(r.status_code, 303, r.text)
+        tid = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
+        self.assertEqual(self.store.targets(self.store.tenants()[0]["id"])[0]
+                         ["adapters"], "passive,wordpress")
+        # the target page marks exactly those two checked
+        html = c.get(f"/targets/{tid}").text
+        self.assertIn('value="passive"\n             checked', html)
+        self.assertIn('value="testssl"', html)
+        self.assertNotIn('value="testssl"\n             checked', html)
+        # unknown names are filtered out, order follows the allowlist
+        r = c.post(f"/targets/{tid}/adapters",
+                   data={"adapters": ["testssl", "nuclei"]},
+                   follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.store.targets(self.store.tenants()[0]["id"])[0]
+                         ["adapters"], "testssl")
+        # empty selection is refused, value unchanged
+        r = c.post(f"/targets/{tid}/adapters", data={},
+                   follow_redirects=False)
+        self.assertIn("almeno+uno+strumento", r.headers["location"])
+        self.assertEqual(self.store.targets(self.store.tenants()[0]["id"])[0]
+                         ["adapters"], "testssl")
+        # a target created WITHOUT adapters (API clients) falls back to
+        # the panel default at scan time, not at creation
+        self.store.create_target(self.store.tenants()[0]["id"],
+                                 "nodefault.example.com", "", "80,443")
+        row = [t for t in self.store.targets(self.store.tenants()[0]["id"])
+               if t["host"] == "nodefault.example.com"][0]
+        self.assertIsNone(row["adapters"])
+
+    def test_worker_uses_target_adapters(self):
+        """The scan subprocess receives the target's adapter selection;
+        NULL falls back to the panel default (SCAN_ADAPTERS)."""
+        temp_pw = self._admin_setup()
+        self._login_tenant(temp_pw)
+        c = self.client
+        c.post("/targets", data={"host": "adapt.example.com",
+                                 "adapters": ["passive"]})
+        tid = self.store.targets(self.store.tenants()[0]["id"])[0]["id"]
+        cid = self.store.create_consent(self.store.tenants()[0]["id"], tid,
+                                        "req-1", "http://c", "sec", None,
+                                        None)
+        self.store.mark_consent_authorized(
+            self.store.tenants()[0]["id"], cid,
+            json.dumps({"authorization": {"target": "adapt.example.com"}}))
+        captured = {}
+
+        import subprocess as sp
+
+        def fake_run(cmd, **kwargs):
+            captured["cmd"] = cmd
+            Path(kwargs["cwd"], "scan.json").write_text(
+                json.dumps({"counts": {"INFO": 1}, "findings": []}))
+            Path(kwargs["cwd"], "report.html").write_text("<html>r</html>")
+            return sp.CompletedProcess(cmd, 0)
+
+        with mock.patch("panel.app.worker.subprocess.run",
+                        side_effect=fake_run):
+            self.store.create_scan(self.store.tenants()[0]["id"], tid)
+            self.worker._tick()
+        scan = self.store.scans_of_target(self.store.tenants()[0]["id"],
+                                          tid)[0]
+        self.assertEqual(scan["status"], "done", scan["error"])
+        self.assertIn("--adapters", captured["cmd"])
+        self.assertEqual(
+            captured["cmd"][captured["cmd"].index("--adapters") + 1],
+            "passive")
+
+    def test_legacy_db_gets_adapters_column(self):
+        """Migration: a live database created before adapter selection
+        gains the adapters column on open, data intact."""
+        import sqlite3 as sq
+        from panel.app.store import Store
+        legacy = Path(self.tmp) / "legacy.db"
+        con = sq.connect(legacy)
+        con.execute("CREATE TABLE targets (id TEXT PRIMARY KEY, tenant_id"
+                    " TEXT NOT NULL, host TEXT NOT NULL, label TEXT NOT NULL"
+                    " DEFAULT '', ports TEXT NOT NULL DEFAULT '80,443',"
+                    " created_at TEXT NOT NULL, UNIQUE (tenant_id, host))")
+        con.execute("INSERT INTO targets VALUES ('t1','tn1','old.example.com'"
+                    ",'l','80,443','2026-01-01')")
+        con.commit()
+        con.close()
+        s = Store(str(legacy))
+        try:
+            row = s.target("tn1", "t1")
+            self.assertEqual(row["host"], "old.example.com")
+            self.assertIsNone(row["adapters"])
+            s.set_target_adapters("tn1", "t1", "passive,testssl")
+            self.assertEqual(s.target("tn1", "t1")["adapters"],
+                             "passive,testssl")
+        finally:
+            s.close()
 
     def test_login_throttle_and_bad_credentials(self):
         c = self.client

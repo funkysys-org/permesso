@@ -26,6 +26,10 @@ _TEMPLATES = Jinja2Templates(
 SEV_COLORS = {"CRITICAL": "#a4080e", "HIGH": "#d13b10", "MEDIUM": "#b8860b",
               "LOW": "#3a7a2a", "INFO": "#5b6470"}
 
+# tools selectable per target in the web UI (validated allowlist; nuclei
+# joins this tuple the day its panel support ships)
+PANEL_ADAPTERS = ("passive", "wordpress", "testssl")
+
 
 @dataclass
 class Settings:
@@ -66,6 +70,13 @@ def _validate_ports(ports: str) -> str | None:
     if not nums or any(n < 1 or n > 65535 for n in nums):
         return None
     return ",".join(str(n) for n in nums)
+
+
+def _validate_adapters(values: list) -> str | None:
+    """Comma string from checkbox values, allowlist-filtered; None when
+    nothing valid remains (at least one tool must run)."""
+    picked = [a for a in PANEL_ADAPTERS if a in values]
+    return ",".join(picked) if picked else None
 
 
 def create_app(settings: Settings | None = None,
@@ -197,11 +208,14 @@ def create_app(settings: Settings | None = None,
                          "ports": t["ports"], "consent_badge": badge,
                          "last_scan": (last["created_at"][:16].replace("T", " ")
                                        if last else "—")})
-        return page(request, "home.html", targets=rows)
+        return page(request, "home.html", targets=rows,
+                    panel_adapters=PANEL_ADAPTERS,
+                    default_adapters=settings.scan_adapters.split(","))
 
     @app.post("/targets")
-    def create_target(request: Request, host: str = Form(...),
-                      label: str = Form(""), ports: str = Form("80,443")):
+    async def create_target(request: Request, host: str = Form(...),
+                            label: str = Form(""),
+                            ports: str = Form("80,443")):
         user = require_tenant_user(request)
         host = host.strip().lower().rstrip("/")
         if "://" in host:
@@ -211,12 +225,35 @@ def create_app(settings: Settings | None = None,
             return RedirectResponse(
                 "/?m=Porte+non+valide:+numeri+separati+da+virgola+"
                 "(es.+80,443)", status_code=303)
+        form = await request.form()
+        adapters_ok = _validate_adapters(form.getlist("adapters"))
+        if adapters_ok is None:
+            return RedirectResponse(
+                "/?m=Seleziona+almeno+uno+strumento+di+scansione",
+                status_code=303)
         try:
             store.create_target(user["tenant_id"], host, label.strip(),
-                                 ports_ok)
+                                ports_ok, adapters_ok)
         except Exception:
             return RedirectResponse("/?m=Target+gi%C3%A0+presente", status_code=303)
         return RedirectResponse("/?m=Target+aggiunto", status_code=303)
+
+    @app.post("/targets/{tid}/adapters")
+    async def set_adapters(request: Request, tid: str):
+        user = require_tenant_user(request)
+        target = store.target(user["tenant_id"], tid)
+        if not target:
+            raise HTTPException(404)
+        form = await request.form()
+        adapters_ok = _validate_adapters(form.getlist("adapters"))
+        if adapters_ok is None:
+            return RedirectResponse(
+                f"/targets/{tid}?m=Seleziona+almeno+uno+strumento",
+                status_code=303)
+        store.set_target_adapters(user["tenant_id"], tid, adapters_ok)
+        return RedirectResponse(
+            f"/targets/{tid}?m=Strumenti+aggiornati:+{adapters_ok.replace(',', ',+')}",
+            status_code=303)
 
     # ---- target detail / consent / scan -------------------------------
     @app.get("/targets/{tid}", response_class=HTMLResponse)
@@ -257,8 +294,10 @@ def create_app(settings: Settings | None = None,
             scans.append({"id": s["id"], "created_at": s["created_at"],
                           "status": s["status"], "status_badge": status_badge,
                           "counts_html": counts_html, "drift_html": drift_html})
+        current = (target["adapters"] or settings.scan_adapters).split(",")
         return page(request, "target.html", target=target, consent=consent,
-                    consent_expires=expires, scans=scans)
+                    consent_expires=expires, scans=scans,
+                    panel_adapters=PANEL_ADAPTERS, current_adapters=current)
 
     @app.post("/targets/{tid}/consent/request")
     def consent_request(request: Request, tid: str,
