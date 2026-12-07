@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.2 — 2026-12-07
+
+- **Fixed: the wordpress adapter reported floods of false positives on
+  non-WordPress sites** (live finding on a production scan). The
+  fingerprint accepted weak signals — a bare `200` from
+  `/wp-login.php` (any catch-all route serves one) and the *word*
+  `wp-content` appearing anywhere in page text — then enumerated, and
+  `debug.log` was flagged on any non-empty `200`. Now:
+  - the fingerprint demands strong, content-signed markers (meta
+    generator, same-origin `wp-content`/`wp-includes` asset URLs, login
+    form, REST `wp/v2`, feed generator);
+  - non-WP targets are **declined visibly**: a new runtime-skip channel
+    (`adapter.skip_reason`) records "WordPress non rilevato" in the
+    report's skipped-checks section, the CLI and scan.json — never as
+    finding noise, never silent;
+  - every probe validates content signatures (readme.txt needs "Stable
+    tag", debug.log needs PHP diagnostic lines with wp- paths, REST
+    users need WP-shaped JSON, readme.html needs "WordPress").
+- Report label for skipped checks generalized (reasons are per-check
+  now, not only missing tools).
+
 ## 0.6.1 — 2026-12-05
 
 - **Fixed: binary key material was being `strip()`ed on load — silent

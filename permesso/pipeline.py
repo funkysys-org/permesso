@@ -73,6 +73,13 @@ def run_scan(
                 "error": f"{type(exc).__name__}: {exc}",
                 "trace": traceback.format_exc(limit=2),
             })
+            continue
+        # runtime skip: an available adapter may decline its target during
+        # run() (e.g. the wordpress adapter on a site that is not
+        # WordPress) — recorded with a reason, never silent
+        reason = getattr(adapter, "skip_reason", "")
+        if reason:
+            skipped.append({"adapter": adapter.NAME, "reason": reason})
 
     findings = enhance(results.sorted())
 

@@ -1,9 +1,10 @@
 """WordPress adapter — built-in, MIT-clean WP coverage (no WPScan needed).
 
-Layer 1 (enumeration, own code): fingerprint WP, core version, plugins and
-themes referenced in the HTML plus a bounded probe of popular plugin slugs
-via readme.txt, users exposed through the REST API, exposed debug.log and
-wp-config backups.
+Layer 1 (enumeration, own code): strong-marker fingerprint (the adapter
+declines — visibly, as a skipped check — sites that are not WordPress),
+core version, plugins and themes referenced in the HTML plus a bounded
+probe of popular plugin slugs via readme.txt, users exposed through the
+REST API, exposed debug.log and wp-config backups.
 Layer 2 (vuln matching): detected components checked against the
 WPVulnerability API (data CC0 1.0). Missing/failed API calls degrade to an
 INFO note — never silent, never a crash.
@@ -16,6 +17,7 @@ import re
 import ssl
 import time
 import urllib.request
+from urllib.parse import urlparse
 
 from .. import wpvuln
 from ..findings import Finding, FindingSet, Severity
@@ -43,6 +45,7 @@ _DELAY = 0.05  # politeness between target requests
 
 class WordpressAdapter(Adapter):
     NAME = "wordpress"
+    skip_reason = ""   # set during run() when the target is not WordPress
 
     def available(self) -> tuple[bool, str]:
         return True, ""  # built-in
@@ -59,13 +62,24 @@ class WordpressAdapter(Adapter):
             return 0, ""
 
     def run(self, target, opts: dict) -> FindingSet:
+        self.skip_reason = ""
         out = FindingSet()
         base = self._live_base(target)
         if base is None:
+            self.skip_reason = "home page non raggiungibile"
             return out
         status, html = self._fetch(base)
-        if status != 200 or not self._is_wordpress(html, base):
-            return out                      # not a WordPress site: quiet no-op
+        if status != 200:
+            self.skip_reason = f"home page HTTP {status}"
+            return out
+        markers = self._wp_markers(base, html)
+        if not markers:
+            # 200-by-itself proves nothing: catch-all routes and custom
+            # 404 pages served with 200 fake every weak signal. Only
+            # content-signed markers count (live finding: non-WP sites
+            # produced whole pages of wordpress false positives).
+            self.skip_reason = "WordPress non rilevato (fingerprint negativo)"
+            return out
         root = base.rstrip("/")
 
         core_version = self._core_version(root, html)
@@ -106,20 +120,47 @@ class WordpressAdapter(Adapter):
                 return url
         return None
 
-    def _is_wordpress(self, html: str, base: str) -> bool:
-        if "wp-content" in html or "wp-includes" in html:
-            return True
-        if re.search(r'name="generator"\s+content="WordPress', html):
-            return True
-        status, _ = self._fetch(f"{base.rstrip('/')}/wp-login.php")
-        return status == 200
+    def _wp_markers(self, base: str, html: str) -> list[str]:
+        """Strong, content-signed WordPress markers only. Weak signals
+        (a bare 200 on wp-login.php, the word 'wp-content' appearing in
+        page text) are deliberately ignored: soft-404 sites fake them."""
+        markers: list[str] = []
+        if re.search(r'name="generator"\s+content="WordPress', html, re.I):
+            markers.append("meta generator")
+        if self._same_origin_wp_assets(base, html):
+            markers.append("wp-content/wp-includes asset URLs")
+        root = base.rstrip("/")
+        status, body = self._fetch(f"{root}/wp-login.php")
+        if status == 200 and "wp-submit" in body:
+            markers.append("login form")
+        status, body = self._fetch(f"{root}/wp-json/")
+        if status == 200 and '"wp/v2"' in body:
+            markers.append("REST API wp/v2")
+        status, body = self._fetch(f"{root}/feed/")
+        if status == 200 and "wordpress.org/?v=" in body:
+            markers.append("feed generator")
+        return markers
+
+    @staticmethod
+    def _same_origin_wp_assets(base: str, html: str) -> bool:
+        """Asset URLs pointing at THIS host (relative or same-origin
+        absolute); a text mention or a link to somebody else's WordPress
+        does not make the target WordPress."""
+        host = urlparse(base).netloc
+        for m in re.finditer(
+                r'(?:src|href)\s*=\s*["\']([^"\']*?/wp-(?:content|includes)/)',
+                html, re.I):
+            u = m.group(1)
+            if u.startswith("/") or f"//{host}/" in u:
+                return True
+        return False
 
     def _core_version(self, root: str, html: str) -> str | None:
         m = re.search(r'content="WordPress\s+([0-9][0-9a-z.\-]*)"', html)
         if m:
             return m.group(1)
         status, body = self._fetch(f"{root}/readme.html")
-        if status == 200:
+        if status == 200 and "WordPress" in body:   # signature, not bare 200
             m = re.search(r"Version\s+([0-9][0-9a-z.\-]*)", body)
             if m:
                 return m.group(1)
@@ -169,26 +210,41 @@ class WordpressAdapter(Adapter):
         return [s for s in TOP_PLUGINS if s.isalnum() or "-" in s or "_" in s][:60]
 
     def _check_users(self, root: str, out: FindingSet) -> None:
+        # two-step REST check: the root API must declare wp/v2 first, then
+        # the users payload must be shaped like WP users (soft-404 JSON
+        # from an SPA fails both)
+        status, body = self._fetch(f"{root}/wp-json/")
+        if status != 200 or '"wp/v2"' not in body:
+            return
         status, body = self._fetch(f"{root}/wp-json/wp/v2/users")
         if status != 200:
             return
         try:
             users = json.loads(body)
-            names = [u.get("slug") or u.get("name") for u in users if isinstance(u, dict)]
-        except (json.JSONDecodeError, TypeError):
+        except json.JSONDecodeError:
             return
-        if names:
-            out.add(Finding(
-                title="WordPress user enumeration via REST API",
-                severity=Severity.MEDIUM, source=self.NAME, target=root,
-                category="wordpress",
-                evidence="users: " + ", ".join(n for n in names if n)[:200],
-                remediation="Block /wp-json/wp/v2/users for anonymous "
-                            "visitors (or disable user REST exposure)."))
+        if not isinstance(users, list):
+            return
+        names = [u.get("slug") for u in users
+                 if isinstance(u, dict) and u.get("slug") and u.get("name")]
+        if not names:
+            return
+        out.add(Finding(
+            title="WordPress user enumeration via REST API",
+            severity=Severity.MEDIUM, source=self.NAME, target=root,
+            category="wordpress",
+            evidence="users: " + ", ".join(names)[:200],
+            remediation="Block /wp-json/wp/v2/users for anonymous "
+                        "visitors (or disable user REST exposure)."))
 
     def _check_sensitive(self, root: str, out: FindingSet) -> None:
         status, body = self._fetch(f"{root}/wp-content/debug.log")
-        if status == 200 and body.strip():
+        # a debug log must LOOK like one: PHP diagnostic lines referencing
+        # wp- paths — any catch-all route serves 200 with page HTML there
+        if (status == 200 and body.strip()
+                and re.search(r"PHP (?:Notice|Warning|Deprecated|"
+                              r"Fatal error|Parse error)", body)
+                and "wp-" in body):
             out.add(Finding(
                 title="WordPress debug.log is exposed",
                 severity=Severity.MEDIUM, source=self.NAME, target=root,
