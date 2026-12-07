@@ -74,13 +74,16 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
   POST; login throttled per IP; **ogni query è scoped per tenant**
 - password PBKDF2 (300k iterazioni, stdlib)
 - il worker gira `permesso scan` in subprocess con HOME monouso:
-  artifact + trusted key scritti lì, cancellati con la workdir;
+  artifact + trusted key scritti lì, **cancellati con la workdir a fine
+  scan** (niente artefatti firmati che lingeriscono su disco);
   adapter **passive + wordpress (integrati) + testssl.sh (nell'immagine,
-  processo esterno GPL)** — selezionabili **per target** dalla UI
-  (checkbox alla creazione e dalla pagina target, allowlist, almeno uno
-  obbligatorio), con default pannello via `SCAN_ADAPTERS`;
-  timeout 600s configurabile (`SCAN_TIMEOUT`); nuclei è la porta
-  successiva (immagine più pesante + setup dei template esplicito)
+  processo esterno GPL) + nuclei (MIT, binario pinato v3.11.1)** con
+  template DB scaricato AL BUILD (il setup esplicito fuori dalla scan
+  window) e symlinkato nella HOME monouso di ogni scan —
+  selezionabili **per target** dalla UI (checkbox alla creazione e
+  dalla pagina target, allowlist, almeno uno obbligatorio), con
+  default pannello via `SCAN_ADAPTERS` (nuclei è opt-in: le deep scan
+  sono pesanti); timeout 900s configurabile (`SCAN_TIMEOUT`)
 - il platform NON implementa crittografia: verifica il gate di
   permesso con la chiave pinnata, esattamente come farebbe a mano
 - backup di `./data/` (db platform); la chiave di nullaosta resta un

@@ -11,7 +11,7 @@ fail-opens extra tools.
 """
 from __future__ import annotations
 
-ALL_ADAPTERS = ("passive", "wordpress", "testssl")
+ALL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei")
 
 # plan -> tools unlocked. 'pilot' = every tool the panel ships.
 # Future tiers (e.g. 'base', 'pro') are added here by the owner.

@@ -335,7 +335,7 @@ class PlatformFlowTest(unittest.TestCase):
         self.assertNotIn('value="testssl"\n             checked', html)
         # unknown names are filtered out, order follows the allowlist
         r = c.post(f"/targets/{tid}/adapters",
-                   data={"adapters": ["testssl", "nuclei"]},
+                   data={"adapters": ["testssl", "gobuster"]},
                    follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         self.assertEqual(self.store.targets(self.store.tenants()[0]["id"])[0]
@@ -356,7 +356,9 @@ class PlatformFlowTest(unittest.TestCase):
 
     def test_worker_uses_target_adapters(self):
         """The scan subprocess receives the target's adapter selection;
-        NULL falls back to the panel default (SCAN_ADAPTERS)."""
+        NULL falls back to the panel default (SCAN_ADAPTERS). Also: the
+        nuclei template DB is symlinked into the throwaway HOME, and the
+        workdir (signed artifact + pinned key) is removed afterwards."""
         temp_pw = self._admin_setup()
         self._login_tenant(temp_pw)
         c = self.client
@@ -370,19 +372,31 @@ class PlatformFlowTest(unittest.TestCase):
             self.store.tenants()[0]["id"], cid,
             json.dumps({"authorization": {"target": "adapt.example.com"}}))
         captured = {}
+        tpl_root = Path(self.tmp) / "nuclei-templates"
+        tpl_root.mkdir()
+        (tpl_root / "http").mkdir()
 
         import subprocess as sp
 
         def fake_run(cmd, **kwargs):
             captured["cmd"] = cmd
+            captured["cwd"] = kwargs["cwd"]
+            home_symlink = (Path(kwargs["cwd"]) / "home" / "nuclei-templates")
+            captured["tpl_symlink"] = (
+                home_symlink.is_symlink()
+                and str(home_symlink.resolve()).startswith(str(tpl_root)))
             Path(kwargs["cwd"], "scan.json").write_text(
                 json.dumps({"counts": {"INFO": 1}, "findings": []}))
             Path(kwargs["cwd"], "report.html").write_text("<html>r</html>")
             return sp.CompletedProcess(cmd, 0)
 
+        sid = None
         with mock.patch("panel.app.worker.subprocess.run",
-                        side_effect=fake_run):
-            self.store.create_scan(self.store.tenants()[0]["id"], tid)
+                        side_effect=fake_run), \
+             mock.patch.dict("os.environ",
+                             {"NUCLEI_TEMPLATES_DIR": str(tpl_root)}):
+            sid = self.store.create_scan(self.store.tenants()[0]["id"],
+                                         tid)
             self.worker._tick()
         scan = self.store.scans_of_target(self.store.tenants()[0]["id"],
                                           tid)[0]
@@ -391,6 +405,12 @@ class PlatformFlowTest(unittest.TestCase):
         self.assertEqual(
             captured["cmd"][captured["cmd"].index("--adapters") + 1],
             "passive")
+        # nuclei template DB symlinked into the throwaway HOME
+        self.assertTrue(captured["tpl_symlink"])
+        # and the throwaway workdir no longer lingers on disk
+        self.assertFalse(any(
+            p.name.startswith(f"scan-{sid}-")
+            for p in Path(tempfile.gettempdir()).iterdir()))
 
     def test_legacy_db_gets_adapters_column(self):
         """Migration: a live database created before adapter selection
@@ -475,7 +495,7 @@ class PlatformFlowTest(unittest.TestCase):
         self.assertEqual(plans.clamp("passive,wordpress,testssl", "pilot"),
                          "passive,wordpress,testssl")
         self.assertEqual(plans.clamp("nonsense", "pilot"),
-                         "passive,wordpress,testssl")
+                         ",".join(plans.ALL_ADAPTERS))
 
     def test_admin_can_change_tenant_plan(self):
         temp_pw = self._admin_setup()

@@ -95,6 +95,13 @@ class Worker:
         trust_dir = home / ".permesso" / "trusted-authorities"
         auth_dir.mkdir(parents=True)
         trust_dir.mkdir(parents=True)
+        # nuclei's template database lives at a fixed image path (fetched
+        # at build, the disclosed setup step); each scan's throwaway
+        # HOME gets a symlink so nuclei finds it at its default location
+        tpl_dir = os.environ.get("NUCLEI_TEMPLATES_DIR", "")
+        if tpl_dir and os.path.isdir(tpl_dir):
+            (home / "nuclei-templates").symlink_to(
+                tpl_dir, target_is_directory=True)
         (auth_dir / f"{target['host']}.auth.json").write_text(consent["artifact"])
         kid = ed25519.fingerprint(self.issuer_pubkey)
         (trust_dir / f"{kid}.pub").write_bytes(self.issuer_pubkey)
@@ -138,11 +145,16 @@ class Worker:
                 "added": len(d["added"]), "resolved": len(d["resolved"]),
                 "kept": d["kept"],
                 "new_critical": sum(1 for f in d["added"]
-                                    if f.get("severity") == "CRITICAL"),
+                                     if f.get("severity") == "CRITICAL"),
                 "new_high": sum(1 for f in d["added"]
-                                if f.get("severity") == "HIGH"),
+                                 if f.get("severity") == "HIGH"),
             }
-        return counts, drift, out_html.read_text(), scan_doc
+        report_html, scan_doc_json = out_html.read_text(), scan_doc
+        # the throwaway workdir (signed artifact + pinned key + HOME)
+        # is consumed into the store and must not linger on disk
+        import shutil
+        shutil.rmtree(workdir, ignore_errors=True)
+        return counts, drift, report_html, scan_doc_json
 
     def _maybe_alert(self, tenant, target, scan_row, drift) -> None:
         if not drift:

@@ -27,9 +27,8 @@ _TEMPLATES = Jinja2Templates(
 SEV_COLORS = {"CRITICAL": "#a4080e", "HIGH": "#d13b10", "MEDIUM": "#b8860b",
               "LOW": "#3a7a2a", "INFO": "#5b6470"}
 
-# tools selectable per target in the web UI (validated allowlist; nuclei
-# joins this tuple the day its panel support ships)
-PANEL_ADAPTERS = ("passive", "wordpress", "testssl")
+# tools selectable per target in the web UI (validated allowlist)
+PANEL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei")
 
 # plan registry lives in .plans (shared with the worker, fail-closed)
 
@@ -43,7 +42,7 @@ class Settings:
     admin_email: str = ""
     admin_password: str = ""
     scan_adapters: str = "passive,wordpress,testssl"
-    scan_timeout: int = 600             # testssl alone can take minutes
+    scan_timeout: int = 900             # testssl + nuclei can stack up
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -57,7 +56,7 @@ class Settings:
             admin_password=os.environ.get("ADMIN_PASSWORD", ""),
             scan_adapters=os.environ.get("SCAN_ADAPTERS",
                                          "passive,wordpress,testssl"),
-            scan_timeout=int(os.environ.get("SCAN_TIMEOUT", "600")),
+            scan_timeout=int(os.environ.get("SCAN_TIMEOUT", "900")),
         )
 
 
