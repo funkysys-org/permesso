@@ -77,6 +77,21 @@ class ScheduleStoreTests(unittest.TestCase):
         self.assertIsNone(
             self.store.schedule_for_target(self.tid, self.target))
 
+    def test_events_are_logged_and_listed(self):
+        sid = self.store.save_schedule(
+            self.tid, self.target, "weekly", 3, 0, 2, 1,
+            "2026-12-09T02:00:00+00:00")
+        self.store.log_schedule_event(
+            self.tid, self.target, "saved", "weekly 03:00", sid)
+        self.store.log_schedule_event(
+            self.tid, self.target, "queued", "scan abc", sid)
+        events = self.store.schedule_events(self.tid, self.target)
+        self.assertEqual([e["event"] for e in events],
+                         ["queued", "saved"])
+        self.assertEqual(events[0]["detail"], "scan abc")
+        self.assertEqual(len(self.store.schedule_events(
+            self.tid, self.target, limit=1)), 1)
+
     def test_due_and_claim(self):
         self.store.save_schedule(
             self.tid, self.target, "daily", 3, 0, 0, 1,
@@ -99,13 +114,18 @@ class ScheduleStoreTests(unittest.TestCase):
                          "deleted")
         self.assertIsNone(
             self.store.schedule_for_target(self.tid, self.target))
+        self.assertEqual(
+            self.store.schedule_events(self.tid, self.target), [])
         target2 = self.store.create_target(
             self.tid, "two.example.com", "", "80,443", "passive")
         self.store.save_schedule(
             self.tid, target2, "daily", 3, 0, 0, 1,
             "2026-01-01T02:00:00+00:00")
+        self.store.log_schedule_event(
+            self.tid, target2, "saved", "daily")
         self.assertEqual(self.store.delete_tenant(self.tid), "deleted")
         self.assertEqual(self.store.schedules_for_tenant(self.tid), [])
+        self.assertEqual(self.store.schedule_events(self.tid, target2), [])
 
     def test_active_scan_lookup(self):
         self.assertIsNone(
@@ -156,6 +176,9 @@ class ScheduleWorkerTests(unittest.TestCase):
         self.assertEqual(row["last_status"], "queued")
         self.assertEqual(row["last_run_at"], self.NOW)
         self.assertGreater(row["next_run_at"], self.NOW)
+        self.assertEqual(
+            self.store.schedule_events(self.tid, self.target)[0]["event"],
+            "queued")
         self.worker._schedule_tick(self.NOW)
         self.assertEqual(
             len(self.store.scans_of_target(self.tid, self.target)), 1)
@@ -173,6 +196,9 @@ class ScheduleWorkerTests(unittest.TestCase):
         self.assertEqual(row["last_status"], "skipped_active")
         self.assertEqual(row["next_run_at"],
                          "2026-12-07T12:05:00+00:00")
+        self.assertEqual(
+            self.store.schedule_events(self.tid, self.target)[0]["event"],
+            "retry_active")
         # when the active scan finishes, the retry enqueues the scan
         active = self.store.active_scan_for_target(self.tid, self.target)
         self.store.x("UPDATE scans SET status='done' WHERE id=?",
@@ -199,6 +225,10 @@ class ScheduleWorkerTests(unittest.TestCase):
         notice.assert_called_once()
         self.assertEqual(notice.call_args[0][0], "ops@worker.it")
         self.assertEqual(notice.call_args[0][3], "paused_quota")
+        events = [e["event"] for e in
+                  self.store.schedule_events(self.tid, self.target)]
+        self.assertIn("paused_quota", events)
+        self.assertIn("notified", events)
 
     def test_missing_consent_pauses(self):
         target = self.store.create_target(
@@ -214,6 +244,9 @@ class ScheduleWorkerTests(unittest.TestCase):
         self.assertEqual(self.store.scans_of_target(self.tid, target), [])
         notice.assert_called_once()
         self.assertEqual(notice.call_args[0][3], "paused_consent")
+        self.assertEqual(
+            self.store.schedule_events(self.tid, target)[0]["event"],
+            "notified")
 
     def test_plan_downgrade_pauses_cadence(self):
         self.store.set_tenant_plan(self.tid, "free")
@@ -333,8 +366,13 @@ class ScheduleWebTests(unittest.TestCase):
         self.assertEqual(row["minute"], 15)
         self.assertEqual(row["enabled"], 1)
         self.assertIsNotNone(row["next_run_at"])
+        events = self.store.schedule_events(self.pro_tid,
+                                            self.pro_target)
+        self.assertEqual(events[0]["event"], "saved")
         html = self.client.get(f"/targets/{self.pro_target}").text
         self.assertIn("03:15", html)
+        self.assertIn("Storico esecuzioni", html)
+        self.assertIn("Schedulazione salvata", html)
 
     def test_base_rejects_daily_but_accepts_weekly(self):
         self._login("base@example.com")
@@ -371,6 +409,9 @@ class ScheduleWebTests(unittest.TestCase):
         self.assertIsNone(
             self.store.schedule_for_target(self.pro_tid,
                                            self.pro_target))
+        self.assertEqual(
+            self.store.schedule_events(
+                self.pro_tid, self.pro_target)[0]["event"], "disabled")
 
     def test_invalid_time_is_rejected(self):
         self._login("pro@example.com")

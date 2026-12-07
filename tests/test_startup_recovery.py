@@ -28,6 +28,9 @@ class StartupRecoveryTests(unittest.TestCase):
         self.done = store.create_scan(self.tid, self.target)
         store.x("UPDATE scans SET status='done', finished_at=?"
                 " WHERE id=?", ("2026-12-07T18:00:00+00:00", self.done))
+        store.save_schedule(
+            self.tid, self.target, "daily", 3, 0, 0, 1,
+            "2026-12-08T02:00:00+00:00")
         store.close()
 
     def _boot(self):
@@ -55,6 +58,15 @@ class StartupRecoveryTests(unittest.TestCase):
             app.state.store.scan(self.tid, self.queued)["status"], "queued")
         self.assertEqual(
             app.state.store.scan(self.tid, self.done)["status"], "done")
+
+    def test_schedule_history_records_recovery(self):
+        app = self._boot()
+        self.addCleanup(app.state.store.close)
+        sched = app.state.store.schedule_for_target(self.tid, self.target)
+        self.assertEqual(sched["last_status"], "failed")
+        events = app.state.store.schedule_events(self.tid, self.target)
+        self.assertEqual(events[0]["event"], "scan_failed")
+        self.assertIn("restart", events[0]["detail"].lower())
 
 
 if __name__ == "__main__":

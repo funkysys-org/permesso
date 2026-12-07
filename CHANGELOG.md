@@ -61,6 +61,12 @@
   at the final path). `ops/test_ops.sh` covers all four edges plus
   the happy path (10 checks, all green).
 
+- **panel: schedule event history.** Every schedule transition
+  (queued, retry, pauses, notifications, scan done/failed, saved/off)
+  is recorded in `schedule_events` and shown in the target's
+  Monitoraggio card. Startup recovery records the failed scan too.
+  Events cascade with targets/tenants.
+
 - **panel: schedule retries and pause notifications.** A due run that
   finds a scan already active retries after 5 minutes instead of
   skipping to the next slot. Quota exhaustion, missing/expired consent

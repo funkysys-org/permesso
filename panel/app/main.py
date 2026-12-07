@@ -377,11 +377,30 @@ def create_app(settings: Settings | None = None,
             schedule_view["last_local"] = schedule_math.format_local(
                 schedule["last_run_at"])
         _, scan_limit = plan_registry.limits_for(plan_key)
+        events = []
+        for e in store.schedule_events(user["tenant_id"], tid):
+            item = dict(e)
+            item["ts_local"] = schedule_math.format_local(e["ts"])
+            events.append(item)
         return page(request, "target.html", target=target, consent=consent,
                     consent_expires=expires,
                     consent_expired=consent_expired, scans=scans,
                     panel_adapters=allowed, current_adapters=current,
                     schedule=schedule_view,
+                    schedule_events=events,
+                    schedule_event_labels={
+                        "queued": "scansione accodata",
+                        "retry_active": "scansione attiva, retry tra 5 min",
+                        "paused_quota": "pausa: quota esaurita",
+                        "paused_consent": "pausa: consenso mancante/scaduto",
+                        "paused_plan": "pausa: piano/cadenza non valida",
+                        "target_missing": "target rimosso",
+                        "notified": "notifica inviata",
+                        "scan_done": "scansione completata",
+                        "scan_failed": "scansione fallita",
+                        "saved": "Schedulazione salvata",
+                        "disabled": "Schedulazione disattivata",
+                    },
                     cadences=(plan.cadences if plan else ()),
                     cadence_labels=schedule_math.CADENCE_LABELS,
                     cadence_estimates=schedule_math.ESTIMATED_MONTHLY,
@@ -413,6 +432,8 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(404)
         if cadence == "off":
             store.delete_schedule(user["tenant_id"], tid)
+            store.log_schedule_event(
+                user["tenant_id"], tid, "disabled", user["email"])
             return RedirectResponse(
                 f"/targets/{tid}?m=Schedulazione+disattivata",
                 status_code=303)
@@ -437,6 +458,9 @@ def create_app(settings: Settings | None = None,
         store.save_schedule(user["tenant_id"], tid, cadence,
                             parsed.tm_hour, parsed.tm_min, weekday, day,
                             next_run)
+        store.log_schedule_event(
+            user["tenant_id"], tid, "saved",
+            f"{cadence} {run_time} ({user['email']})")
         return RedirectResponse(
             f"/targets/{tid}?m=Schedulazione+salvata", status_code=303)
 

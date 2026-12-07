@@ -149,6 +149,21 @@
 {% else %}
 <p class="muted">Il piano {{ plan.key if plan else 'corrente' }} non include schedulazioni. Puoi comunque scansionare manualmente.</p>
 {% endif %}
+<h3>Storico esecuzioni</h3>
+{% if schedule_events %}
+<table>
+<tr><th>Quando</th><th>Evento</th><th>Dettaglio</th></tr>
+{% for e in schedule_events %}
+<tr>
+  <td class="muted">{{ e.ts_local }}</td>
+  <td>{{ schedule_event_labels.get(e.event, e.event) }}</td>
+  <td class="muted">{{ e.detail }}</td>
+</tr>
+{% endfor %}
+</table>
+{% else %}
+<p class="muted">Nessun evento registrato.</p>
+{% endif %}
 </div>
 
 <div class="card">

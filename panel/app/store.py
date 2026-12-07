@@ -90,6 +90,17 @@ CREATE TABLE IF NOT EXISTS schedules (
 );
 CREATE INDEX IF NOT EXISTS idx_schedules_due
     ON schedules(enabled, next_run_at);
+CREATE TABLE IF NOT EXISTS schedule_events (
+    id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    schedule_id TEXT,
+    ts TEXT NOT NULL,
+    event TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_events_target
+    ON schedule_events(tenant_id, target_id, ts);
 """
 
 
@@ -210,6 +221,8 @@ class Store:
             self.db.execute("DELETE FROM consents WHERE tenant_id=?",
                             (tenant_id,))
             self.db.execute("DELETE FROM schedules WHERE tenant_id=?",
+                            (tenant_id,))
+            self.db.execute("DELETE FROM schedule_events WHERE tenant_id=?",
                             (tenant_id,))
             self.db.execute("DELETE FROM targets WHERE tenant_id=?",
                             (tenant_id,))
@@ -397,6 +410,9 @@ class Store:
                 "DELETE FROM schedules WHERE tenant_id=? AND target_id=?",
                 (tenant_id, target_id))
             self.db.execute(
+                "DELETE FROM schedule_events WHERE tenant_id=? AND target_id=?",
+                (tenant_id, target_id))
+            self.db.execute(
                 "DELETE FROM targets WHERE tenant_id=? AND id=?",
                 (tenant_id, target_id))
             self.db.commit()
@@ -474,13 +490,29 @@ class Store:
         forever. Queued scans are untouched: the worker will run them.
         """
         with self._lock:
-            cur = self.db.execute(
+            stale = self.db.execute(
+                "SELECT id, tenant_id, target_id FROM scans"
+                " WHERE status='running'").fetchall()
+            if not stale:
+                return 0
+            now = utcnow()
+            self.db.execute(
                 "UPDATE scans SET status='failed', finished_at=?, error=?"
                 " WHERE status='running'",
-                (utcnow(),
-                 "panel restarted before the scan completed"))
+                (now, "panel restarted before the scan completed"))
+            for row in stale:
+                self.db.execute(
+                    "UPDATE schedules SET last_status='failed'"
+                    " WHERE tenant_id=? AND target_id=?",
+                    (row["tenant_id"], row["target_id"]))
+                self.db.execute(
+                    "INSERT INTO schedule_events (id,tenant_id,target_id,"
+                    " schedule_id,ts,event,detail) VALUES (?,?,?,?,?,?,?)",
+                    (new_id(), row["tenant_id"], row["target_id"], None,
+                     now, "scan_failed",
+                     f"panel restarted (scan {row['id']})"))
             self.db.commit()
-            return cur.rowcount
+            return len(stale)
 
     # -- schedules -------------------------------------------------------
     def save_schedule(self, tenant_id: str, target_id: str, cadence: str,
@@ -564,6 +596,25 @@ class Store:
             "SELECT * FROM scans WHERE tenant_id=? AND target_id=?"
             " AND status IN ('queued','running') LIMIT 1",
             (tenant_id, target_id)).fetchone()
+
+    # -- schedule events -------------------------------------------------
+    def log_schedule_event(self, tenant_id: str, target_id: str,
+                           event: str, detail: str = "",
+                           schedule_id: str | None = None) -> str:
+        eid = new_id()
+        self.x(
+            "INSERT INTO schedule_events (id,tenant_id,target_id,"
+            " schedule_id,ts,event,detail) VALUES (?,?,?,?,?,?,?)",
+            (eid, tenant_id, target_id, schedule_id, utcnow(), event,
+             (detail or "")[:500]))
+        return eid
+
+    def schedule_events(self, tenant_id: str, target_id: str,
+                        limit: int = 20):
+        return self.x(
+            "SELECT * FROM schedule_events WHERE tenant_id=? AND target_id=?"
+            " ORDER BY ts DESC, rowid DESC LIMIT ?",
+            (tenant_id, target_id, int(limit))).fetchall()
 
     def next_queued_scan(self):
         with self._lock:

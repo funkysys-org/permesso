@@ -141,6 +141,11 @@ Dopo un downtime il worker esegue al massimo un recupero, mai il
 backfill. Le schedulazioni seguono il ciclo di vita di target e
 tenant (cascade).
 
+La card Monitoraggio contiene anche lo **storico esecuzioni**:
+accodamenti, retry, pause, notifiche inviate, esiti delle scansioni e
+modifiche alla schedulazione, con timestamp locale e dettaglio. Gli
+eventi seguono il ciclo di vita di target e tenant.
+
 Anche le scansioni manuali controllano la scadenza dell'artefatto:
 la pagina target mostra il badge "autorizzazione scaduta" con la
 data reale e il modulo di rinnovo, il pulsante di scansione sparisce
