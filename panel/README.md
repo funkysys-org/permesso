@@ -77,13 +77,20 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
   artifact + trusted key scritti lì, **cancellati con la workdir a fine
   scan** (niente artefatti firmati che lingeriscono su disco);
   adapter **passive + wordpress (integrati) + testssl.sh (nell'immagine,
-  processo esterno GPL) + nuclei (MIT, binario pinato v3.11.1)** con
-  template DB scaricato AL BUILD (il setup esplicito fuori dalla scan
-  window) e symlinkato nella HOME monouso di ogni scan —
+  processo esterno GPL) + nuclei (MIT, binario pinato v3.11.1, template
+  al build) + ssh_audit (MIT, pip ssh-audit==3.9.0)** —
   selezionabili **per target** dalla UI (checkbox alla creazione e
   dalla pagina target, allowlist, almeno uno obbligatorio), con
-  default pannello via `SCAN_ADAPTERS` (nuclei è opt-in: le deep scan
-  sono pesanti); timeout 900s configurabile (`SCAN_TIMEOUT`)
+  default pannello via `SCAN_ADAPTERS` (nuclei e ssh_audit sono
+  opt-in: le deep scan sono pesanti e ssh-audit richiede la porta 22
+  tra le porte del target); timeout 900s configurabile (`SCAN_TIMEOUT`)
+- **consenso per-porte**: la richiesta di consenso dichiara le porte
+  del target nel purpose E nel subject — la pagina del consenso le
+  mostra al concedente e l'artefatto firmato le contiene; il gate di
+  permesso rifiuta scansioni su porte non coperte. Cambiare le porte
+  di un target dopo il consenso = scan rifiutata finché non si
+  ri-richiede il consenso (corretto: le porte sono parte di ciò che
+  è stato autorizzato)
 - il platform NON implementa crittografia: verifica il gate di
   permesso con la chiave pinnata, esattamente come farebbe a mano
 - backup di `./data/` (db platform); la chiave di nullaosta resta un

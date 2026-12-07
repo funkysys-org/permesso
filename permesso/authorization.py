@@ -134,6 +134,7 @@ def authorize(
     auth_dir: str = DEFAULT_AUTH_DIR,
     scheme: str = "hmac",
     issuer: str = "self",
+    ports: list[int] | None = None,
 ) -> dict:
     if scope not in ("host", "domain"):
         raise AuthorizationError("scope must be 'host' or 'domain'")
@@ -141,6 +142,10 @@ def authorize(
         raise AuthorizationError("domain scope needs a domain, not an IP")
     if scheme not in ("hmac", "ed25519"):
         raise AuthorizationError("scheme must be 'hmac' or 'ed25519'")
+    if ports is not None:
+        if not ports or any(p < 1 or p > 65535 for p in ports):
+            raise AuthorizationError(
+                "ports must be a non-empty list of integers 1-65535")
     now = dt.datetime.now(dt.timezone.utc)
     payload = {
         "product": "permesso",
@@ -151,6 +156,10 @@ def authorize(
         "issued_at": now.isoformat(timespec="seconds"),
         "expires_at": (now + dt.timedelta(days=days)).isoformat(timespec="seconds"),
     }
+    if ports is not None:
+        # the grantor authorizes THESE ports — signed, tamper-evident,
+        # and enforced at scan time (see verify)
+        payload["ports"] = sorted(ports)
     if scheme == "ed25519":
         signature = ed25519.sign(key, _canonical(payload)).hex()
         kid = ed25519.fingerprint(ed25519.public_key(key))
@@ -198,11 +207,17 @@ def _resolve_issuer_pubkey(doc: dict, key_path: str,
 
 def verify(target: str, key: bytes, auth_dir: str = DEFAULT_AUTH_DIR,
            key_path: str = DEFAULT_KEY_PATH,
-           trusted_dir: str = TRUSTED_AUTHORITY_DIR) -> dict:
+           trusted_dir: str = TRUSTED_AUTHORITY_DIR,
+           ports: list[int] | None = None) -> dict:
     """Verify a valid, unexpired, un-tampered authorization for target.
 
     Returns the authorization payload (with ``scheme`` and ``key_id``
     attached for provenance). Raises AuthorizationError otherwise.
+
+    ``ports`` (the scan's requested ports) is enforced against the
+    ports the grantor authorized: artifacts carrying a ``ports`` field
+    only permit scans within that set. Artifacts without the field
+    (issued before port-scoped consent) stay open for compatibility.
     """
     path = pathlib.Path(auth_dir) / f"{target.lower().strip().replace('/', '_')}.auth.json"
     if not path.exists():
@@ -242,6 +257,18 @@ def verify(target: str, key: bytes, auth_dir: str = DEFAULT_AUTH_DIR,
         raise AuthorizationError(
             f"Authorization for '{target}' expired on {payload['expires_at']}. Re-authorize."
         )
+    # port-scope enforcement: the grantor authorized exactly these ports
+    authorized_ports = payload.get("ports")
+    if authorized_ports is not None and ports is not None:
+        outside = sorted(set(ports) - set(authorized_ports))
+        if outside:
+            raise AuthorizationError(
+                f"Authorization for '{target}' does not cover port(s) "
+                f"{','.join(str(p) for p in outside)} — authorized: "
+                f"{','.join(str(p) for p in authorized_ports)}. "
+                "The grantor consented to those ports only; "
+                "re-run authorize/consent with the full port list."
+            )
     # provenance for the report / scan JSON (not part of the signed payload)
     payload = dict(payload)
     payload["scheme"] = scheme

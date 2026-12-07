@@ -56,6 +56,7 @@ def run_scan(
         spec.host, key,
         opts.get("auth_dir", authz.DEFAULT_AUTH_DIR),
         key_path=opts.get("key_path", authz.DEFAULT_KEY_PATH),
+        ports=spec.ports,
     )
 
     results, skipped, errors = FindingSet(), [], []

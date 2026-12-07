@@ -35,11 +35,19 @@ def _cmd_authorize(args) -> int:
     scheme = authz.detect_scheme(key_path)
     key = (authz.load_or_create_keypair(key_path)[0]
            if scheme == "ed25519" else authz.load_or_create_key(key_path))
+    ports = None
+    if getattr(args, "ports", None):
+        try:
+            ports = [int(p) for p in args.ports.split(",") if p.strip()]
+        except ValueError:
+            print("error: --ports must be comma-separated integers "
+                  "(e.g. 80,443,22)")
+            return 2
     doc = authz.authorize(
         target=args.target, owner=args.owner, key=key,
         scope=args.scope, days=args.days,
         auth_dir=args.auth_dir or authz.DEFAULT_AUTH_DIR,
-        scheme=scheme, issuer=args.issuer,
+        scheme=scheme, issuer=args.issuer, ports=ports,
     )
     payload = doc["authorization"]
     print(f"authorization saved for {payload['target']} "
@@ -259,6 +267,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--auth-dir", default=None)
     p.add_argument("--issuer", default="self",
                    help="identity of the signer (default: self)")
+    p.add_argument("--ports", default=None,
+                   help="ports the grantor authorizes, comma-separated "
+                        "(e.g. 80,443,22) — enforced at scan time")
     p.set_defaults(fn=_cmd_authorize)
 
     p = sub.add_parser("authority", help="manage trusted consent-issuer keys")

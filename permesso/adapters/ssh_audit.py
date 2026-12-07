@@ -9,6 +9,7 @@ from .base import Adapter
 
 class SshAuditAdapter(Adapter):
     NAME = "ssh_audit"
+    skip_reason = ""   # set during run() when port 22 is out of scope
 
     def available(self) -> tuple[bool, str]:
         if self.which("ssh-audit"):
@@ -19,14 +20,24 @@ class SshAuditAdapter(Adapter):
         )
 
     def run(self, target, opts: dict) -> FindingSet:
+        self.skip_reason = ""
         out = FindingSet()
         if 22 not in target.ports:
-            return out  # port 22 not in scope
+            # visible skip, never a silent no-op: the operator sees WHY
+            # the SSH audit did not run (and the consent page named the
+            # authorized ports, so this is expected)
+            self.skip_reason = "porta 22 non tra le porte del target"
+            return out
         rc, stdout, stderr = self.run_cmd(
             ["ssh-audit", "-j", target.host], timeout=120,
         )
         start, end = stdout.find("{"), stdout.rfind("}")
         if start == -1 or end == -1:
+            # a dead ssh-audit must never look like a clean audit
+            if rc != 0:
+                raise RuntimeError(
+                    f"ssh-audit exit {rc}: "
+                    f"{(stderr or stdout).strip()[-300:]}")
             return out
         try:
             data = json.loads(stdout[start:end + 1])

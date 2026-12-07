@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.4 — 2026-12-07
+
+- **Port-scope consent: the grantor authorizes specific ports — and the
+  gate enforces them.** `authorize --ports 80,443,22` (and the nullaosta
+  consent flow, whose page now SHOWS the ports) signs a `ports` list
+  into the authorization payload. `verify()` takes the scan's requested
+  ports and refuses anything outside the authorized set, naming both
+  ("does not cover port(s) 22 — authorized: 80,443"). Artifacts without
+  a `ports` field (issued before this version) stay open, so nothing
+  breaks on upgrade. Widening the list after signing breaks the
+  signature, as always.
+- **ssh_audit adapter: visible skip + dead-tool honesty.** Port 22 not
+  in the target is now a RECORDED skip ("porta 22 non tra le porte del
+  target") via the runtime-skip channel — never a silent no-op; and an
+  ssh-audit that dies (rc != 0, no output) raises into the error
+  channel instead of looking like a clean audit. First ssh_audit test
+  module (4 tests).
+
 ## 0.6.3 — 2026-12-07
 
 - **Fixed: a dead nuclei looked like a clean scan.** The adapter ignored

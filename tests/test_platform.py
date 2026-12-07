@@ -171,6 +171,9 @@ class PlatformFlowTest(unittest.TestCase):
         doc = json.loads(consent["artifact"])
         self.assertEqual(doc["authorization"]["issuer"], "nullaosta")
         self.assertEqual(doc["authorization"]["evidence"], "email_click")
+        # port-scope consent: the grantor authorized the target's ports,
+        # and the artifact SIGNS them (the gate refuses anything else)
+        self.assertEqual(doc["authorization"]["ports"], [self.port])
 
         # queue a scan and run the worker tick synchronously
         r = c.post(f"/targets/{tid}/scan", follow_redirects=False)

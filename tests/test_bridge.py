@@ -67,7 +67,6 @@ class BridgeScanFlowTest(unittest.TestCase):
         req = request_scan_permission(self.client)
         self.assertTrue(req["txt_name"].startswith("_permesso-verify."))
         self._consent_via_dns(req)
-
         art = self.client.get(f"/requests/{req['request_id']}/artifact",
                               params={"key": req["operator_secret"]})
         self.assertEqual(art.status_code, 200, art.text)
@@ -88,6 +87,54 @@ class BridgeScanFlowTest(unittest.TestCase):
         self.assertEqual(payload["issuer"], "nullaosta")
         self.assertEqual(payload["evidence"], "dns_txt")
         self.assertEqual(payload["owner"], GRANTOR)
+
+    def test_ports_are_shown_and_signed_and_enforced(self):
+        """Port-scope consent, end to end: the consent page shows the
+        ports, the artifact SIGNS them, and the real permesso gate
+        refuses a scan outside the authorized set."""
+        resp = self.client.post("/requests", json={
+            "grantee": "Agenzia Demo",
+            "purpose": "Scansione di sicurezza autorizzata del sito "
+                       "client-site.it (porte: 80,443,22)",
+            "subject": {"app": "permesso-scan", "target": "client-site.it",
+                        "scope": "host", "ports": "80,443,22"},
+            "days": 30,
+        })
+        self.assertEqual(resp.status_code, 200, resp.text)
+        req = resp.json()
+        # the grantor SEES the ports on the consent page
+        page = self.client.get(req["consent_url"])
+        self.assertIn("ports", page.text)
+        self.assertIn("22,80,443", page.text)
+        self._consent_via_dns(req)
+        _, trusted = pin_service_key(self.client, self.tmp)
+        art = self.client.get(
+            f"/requests/{req['request_id']}/artifact",
+            params={"key": req["operator_secret"]}).json()
+        self.assertEqual(art["authorization"]["ports"], [22, 80, 443])
+        # the REAL gate: within → passes, outside → refuses naming 21
+        auth_dir = self.tmp / "auths"
+        auth_dir.mkdir(exist_ok=True)
+        (auth_dir / "client-site.it.auth.json").write_text(json.dumps(art))
+        ok = authz.verify("client-site.it", b"unused", str(auth_dir),
+                          key_path=str(self.tmp / "local.key"),
+                          trusted_dir=trusted, ports=[443, 80])
+        self.assertEqual(ok["ports"], [22, 80, 443])
+        with self.assertRaises(authz.AuthorizationError) as cm:
+            authz.verify("client-site.it", b"unused", str(auth_dir),
+                         key_path=str(self.tmp / "local.key"),
+                         trusted_dir=trusted, ports=[443, 21])
+        self.assertIn("21", str(cm.exception))
+
+    def test_invalid_ports_are_refused_at_request_time(self):
+        resp = self.client.post("/requests", json={
+            "grantee": "Agenzia Demo",
+            "purpose": "x",
+            "subject": {"app": "permesso-scan", "target": "x.it",
+                        "scope": "host", "ports": "80.443"},
+            "days": 30,
+        })
+        self.assertEqual(resp.status_code, 422)
 
     def test_email_path_when_link_was_emailed(self):
         with mock.patch.object(mailer, "send_link", return_value=True), \

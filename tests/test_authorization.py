@@ -51,6 +51,60 @@ class AuthorizationTest(unittest.TestCase):
         with self.assertRaises(authz.AuthorizationError):
             authz.verify("never-authorized.example", self.key, self.auth_dir)
 
+    # ---- port-scope consent (0.6.4) ---------------------------------
+    def _auth_ports(self, ports, target="www.example.com"):
+        return authz.authorize(
+            target=target, owner="owner@example.com", key=self.key,
+            auth_dir=self.auth_dir, ports=ports,
+        )
+
+    def test_ports_are_signed_into_payload_sorted(self):
+        doc = self._auth_ports([443, 80, 22])
+        self.assertEqual(doc["authorization"]["ports"], [22, 80, 443])
+
+    def test_scan_within_authorized_ports_passes(self):
+        self._auth_ports([80, 443, 22])
+        payload = authz.verify("www.example.com", self.key, self.auth_dir,
+                               ports=[443])
+        self.assertEqual(payload["ports"], [22, 80, 443])
+
+    def test_scan_outside_authorized_ports_is_refused(self):
+        """The grantor consented to specific ports: the gate refuses a
+        scan that touches anything else — naming both sets."""
+        self._auth_ports([80, 443])
+        with self.assertRaises(authz.AuthorizationError) as cm:
+            authz.verify("www.example.com", self.key, self.auth_dir,
+                         ports=[443, 22])
+        msg = str(cm.exception)
+        self.assertIn("22", msg)          # the port that is not covered
+        self.assertIn("80,443", msg)      # what WAS authorized
+
+    def test_legacy_artifact_without_ports_stays_open(self):
+        """Artifacts issued before port-scoped consent carry no ports
+        field: they must keep verifying for any requested port."""
+        self._auth()  # no ports argument → no ports in payload
+        payload = authz.verify("www.example.com", self.key, self.auth_dir,
+                               ports=[22, 8080])
+        self.assertNotIn("ports", payload)
+
+    def test_invalid_ports_lists_are_refused(self):
+        with self.assertRaises(authz.AuthorizationError):
+            self._auth_ports([])
+        with self.assertRaises(authz.AuthorizationError):
+            self._auth_ports([0])
+        with self.assertRaises(authz.AuthorizationError):
+            self._auth_ports([70000])
+
+    def test_ports_tamper_breaks_signature(self):
+        doc = self._auth_ports([80])
+        doc["authorization"]["ports"] = [80, 22]  # widen after the fact
+        import json
+        out = Path(self.auth_dir) / "www.example.com.auth.json"
+        out.write_text(json.dumps(doc))
+        with self.assertRaises(authz.AuthorizationError):
+            authz.verify("www.example.com", self.key, self.auth_dir,
+                         ports=[80, 22])
+
 
 if __name__ == "__main__":
     unittest.main()

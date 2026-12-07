@@ -28,7 +28,7 @@ SEV_COLORS = {"CRITICAL": "#a4080e", "HIGH": "#d13b10", "MEDIUM": "#b8860b",
               "LOW": "#3a7a2a", "INFO": "#5b6470"}
 
 # tools selectable per target in the web UI (validated allowlist)
-PANEL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei")
+PANEL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei", "ssh_audit")
 
 # plan registry lives in .plans (shared with the worker, fail-closed)
 
@@ -349,9 +349,10 @@ def create_app(settings: Settings | None = None,
             req = nullaosta_client.create_request(
                 settings.nullaosta_url,
                 grantee=f"{store.tenant(user['tenant_id'])['name']} — permesso platform",
-                purpose=f"Scansione di sicurezza autorizzata del sito {target['host']}",
+                purpose=(f"Scansione di sicurezza autorizzata del sito "
+                         f"{target['host']} (porte: {target['ports']})"),
                 subject={"app": "permesso-scan", "target": target["host"],
-                         "scope": "host"},
+                         "scope": "host", "ports": target["ports"]},
                 days=max(1, min(days, 365)),
                 grantor_contact=(grantor_contact.strip() or None))
         except nullaosta_client.ConsentError as exc:

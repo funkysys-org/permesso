@@ -79,6 +79,28 @@ def _canonical(payload: dict) -> bytes:
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
 
 
+def _normalize_ports(value) -> str | None:
+    """'80,443,22' (or a list) → canonical '22,80,443'; None if invalid.
+
+    Ports are part of WHAT the grantor authorizes: they are shown on
+    the consent page and signed into the artifact."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        raw = [p.strip() for p in value.split(",") if p.strip()]
+    elif isinstance(value, list):
+        raw = [str(p).strip() for p in value]
+    else:
+        return None
+    try:
+        nums = [int(p) for p in raw]
+    except ValueError:
+        return None
+    if not nums or any(n < 1 or n > 65535 for n in nums):
+        return None
+    return ",".join(str(n) for n in sorted(set(nums)))
+
+
 def _esc(text) -> str:
     return _html.escape(str(text), quote=True)
 
@@ -129,6 +151,11 @@ class ConsentService:
                 "issued_at": row["evidence_at"],
                 "expires_at": expires,
             }
+            ports = _normalize_ports(subject.get("ports"))
+            if ports:
+                # the grantor saw and authorized THESE ports on the
+                # consent page; permesso's gate refuses anything else
+                payload["ports"] = [int(p) for p in ports.split(",")]
             doc = {"authorization": payload, "signature": self.sign(payload),
                    "key_id": self.key_id, "scheme": "ed25519"}
         else:
@@ -201,6 +228,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise HTTPException(422, "permesso-scan needs subject.target")
             req.subject["target"] = target.lower()
             req.subject.setdefault("scope", "host")
+            # ports: optional but validated — the consent page shows
+            # them and the signed artifact enforces them
+            if req.subject.get("ports") is not None:
+                ports = _normalize_ports(req.subject["ports"])
+                if ports is None:
+                    raise HTTPException(
+                        422, "subject.ports must be comma-separated "
+                             "integers 1-65535 (e.g. '80,443,22')")
+                req.subject["ports"] = ports
         created = svc.store.create_request(
             grantee=req.grantee, purpose=req.purpose, subject=req.subject,
             days=req.days, grantor_contact=req.grantor_contact,

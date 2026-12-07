@@ -2,4 +2,5 @@ fastapi>=0.115
 uvicorn>=0.30
 python-multipart>=0.0.9
 jinja2>=3.1
-permesso==0.6.3
+permesso==0.6.4
+ssh-audit==3.9.0
