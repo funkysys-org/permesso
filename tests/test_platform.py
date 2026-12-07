@@ -418,6 +418,89 @@ class PlatformFlowTest(unittest.TestCase):
         finally:
             s.close()
 
+    def test_plan_gates_tools_fail_closed(self):
+        """The tenant's plan decides which tools exist for it; an unknown
+        plan degrades to passive-only (fail-closed, never fail-open)."""
+        from panel.app import plans
+        # unknown plan → minimal set, both in the registry helper…
+        self.assertEqual(plans.allowed_for("mystery"), ("passive",))
+        self.assertEqual(plans.allowed_for(None), ("passive",))
+        self.assertEqual(plans.allowed_for("pilot"), plans.ALL_ADAPTERS)
+        # …and in the live app: tenant downgraded to an unknown plan
+        temp_pw = self._admin_setup()
+        self._login_tenant(temp_pw)
+        c = self.client
+        tid0 = self.store.tenants()[0]["id"]
+        self.store.set_tenant_plan(tid0, "mystery")
+        # the create form only offers the plan's tools
+        html = c.get("/").text
+        self.assertNotIn('value="wordpress"', html)
+        self.assertNotIn('value="testssl"', html)
+        self.assertIn('value="passive"', html)
+        # validation enforces the plan, not just the UI — out-of-plan
+        # tools are REJECTED with their names, never silently filtered
+        r = c.post("/targets", data={"host": "plan.example.com",
+                                     "adapters": ["wordpress", "passive"]},
+                   follow_redirects=False)
+        self.assertIn("non+inclusi+nel+tuo+piano", r.headers["location"])
+        self.assertIn("wordpress", r.headers["location"])
+        # nothing stored
+        self.assertEqual(
+            [t for t in self.store.targets(tid0)
+             if t["host"] == "plan.example.com"], [])
+        # restoring the pilot plan makes the same request valid
+        self.store.set_tenant_plan(tid0, "pilot")
+        r = c.post("/targets", data={"host": "plan.example.com",
+                                     "adapters": ["wordpress", "passive"]},
+                   follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(
+            [t for t in self.store.targets(tid0)
+             if t["host"] == "plan.example.com"][0]["adapters"],
+            "passive,wordpress")
+        # a plan DOWNGRADE after creation: the target page shows only
+        # what the new plan still allows (the worker clamps at scan time)
+        self.store.set_tenant_plan(tid0, "mystery")
+        html = c.get("/targets/%s" % [
+            t["id"] for t in self.store.targets(tid0)
+            if t["host"] == "plan.example.com"][0]).text
+        self.assertNotIn('value="wordpress"\n             checked', html)
+
+    def test_worker_clamps_to_plan(self):
+        """At scan time the plan has the last word: a stored selection
+        containing tools the plan no longer includes is clamped."""
+        from panel.app import plans
+        self.assertEqual(plans.clamp("passive,wordpress,testssl", "mystery"),
+                         "passive")
+        self.assertEqual(plans.clamp("passive,wordpress,testssl", "pilot"),
+                         "passive,wordpress,testssl")
+        self.assertEqual(plans.clamp("nonsense", "pilot"),
+                         "passive,wordpress,testssl")
+
+    def test_admin_can_change_tenant_plan(self):
+        temp_pw = self._admin_setup()
+        c = self.client
+        # _admin_setup logs out at the end: log back in as platform admin
+        r = c.post("/login", data={"email": ADMIN, "password": "boot-secret"},
+                   follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        tid = self.store.tenants()[0]["id"]
+        self.assertEqual(self.store.tenant(tid)["plan"], "pilot")
+        r = c.post(f"/admin/tenants/{tid}/plan", data={"plan": "pilot"},
+                   follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        # unknown plan refused, value unchanged
+        r = c.post(f"/admin/tenants/{tid}/plan", data={"plan": "nope"},
+                   follow_redirects=False)
+        self.assertIn("Piano+sconosciuto", r.headers["location"])
+        self.assertEqual(self.store.tenant(tid)["plan"], "pilot")
+        # creation with plan select works (defaults pilot; unknown → pilot)
+        r = c.post("/admin/tenants", data={"name": "Tier Due",
+                                          "plan": "bogus"},
+                   follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(self.store.tenants()[1]["plan"], "pilot")
+
     def test_login_throttle_and_bad_credentials(self):
         c = self.client
         for _ in range(5):

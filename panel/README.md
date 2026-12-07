@@ -86,6 +86,23 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
 - backup di `./data/` (db platform); la chiave di nullaosta resta un
   problema di nullaosta (`service/`)
 
+## Piani e sblocco strumenti (monetizzazione)
+
+La selezione per-target È il listino: ogni piano (`panel/app/plans.py`,
+registro `PLANS`) dichiara quali adapter sblocca — più si paga, più
+strumenti compaiono tra le checkbox del tenant. Oggi esiste solo
+`pilot` (tutti gli strumenti); i tier futuri sono voci del dizionario,
+il billing (fase B) si limiterà a scrivere lì il piano pagato.
+
+Tre livelli di enforcement: la UI offre solo gli strumenti del piano;
+le form **rifiutano** esplicitamente strumenti fuori piano (mai filtro
+silenzioso: "Strumenti non inclusi nel tuo piano: wordpress"); il
+worker **clampa** a scan-time la selezione archiviata sul piano corrente
+(difesa in profondità: un downgrade non può lasciare attivi tool non
+più pagati). **Fail-closed**: un piano sconosciuto/errato degrada al set
+minimo (solo passive) — mai il contrario. L'admin cambia piano a un
+tenant esistente dalla tabella /admin.
+
 ## Attribuzione (richiesta dalla licenza di testssl.sh)
 
 testssl.sh è GPLv2 e gira come processo esterno; chi offre uno scanner

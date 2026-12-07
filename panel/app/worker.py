@@ -21,6 +21,7 @@ from permesso import ed25519
 from permesso import history
 
 from . import mailer
+from . import plans
 
 
 class Worker:
@@ -100,8 +101,15 @@ class Worker:
         out_html = pathlib.Path(workdir) / "report.html"
         out_json = pathlib.Path(workdir) / "scan.json"
         # per-target tool selection (web UI); NULL falls back to the
-        # panel default (SCAN_ADAPTERS)
-        adapters = target["adapters"] or self.adapters
+        # panel default (SCAN_ADAPTERS); the tenant's plan has the last
+        # word (a downgraded plan silently re-enforces what it no
+        # longer includes — defense in depth)
+        selected = target["adapters"] or self.adapters
+        adapters = plans.clamp(selected, tenant["plan"])
+        if adapters != selected:
+            self._log.info(
+                "scan %s: tools clamped to plan '%s': %s (was %s)",
+                scan_row["id"], tenant["plan"], adapters, selected)
         cmd = [
             "permesso", "scan",
             "--target", target["host"],

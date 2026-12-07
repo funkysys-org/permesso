@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import nullaosta_client
+from . import plans as plan_registry
 from . import security
 from .store import Store, new_id
 from .worker import Worker
@@ -29,6 +30,8 @@ SEV_COLORS = {"CRITICAL": "#a4080e", "HIGH": "#d13b10", "MEDIUM": "#b8860b",
 # tools selectable per target in the web UI (validated allowlist; nuclei
 # joins this tuple the day its panel support ships)
 PANEL_ADAPTERS = ("passive", "wordpress", "testssl")
+
+# plan registry lives in .plans (shared with the worker, fail-closed)
 
 
 @dataclass
@@ -72,11 +75,17 @@ def _validate_ports(ports: str) -> str | None:
     return ",".join(str(n) for n in nums)
 
 
-def _validate_adapters(values: list) -> str | None:
-    """Comma string from checkbox values, allowlist-filtered; None when
-    nothing valid remains (at least one tool must run)."""
-    picked = [a for a in PANEL_ADAPTERS if a in values]
+def _validate_adapters(values: list, allowed: tuple) -> str | None:
+    """Comma string from checkbox values, filtered by the tenant's plan
+    allowlist; None when nothing valid remains (one tool must run)."""
+    picked = [a for a in allowed if a in values]
     return ",".join(picked) if picked else None
+
+
+def _plan_violations(values: list, allowed: tuple) -> list:
+    """Requested tools the tenant's plan does not include (forged or
+    stale forms) — rejected explicitly, never silently filtered."""
+    return [v for v in values if v in PANEL_ADAPTERS and v not in allowed]
 
 
 def create_app(settings: Settings | None = None,
@@ -144,6 +153,11 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(403, "platform admins use /admin")
         return user
 
+    def _allowed_tools(user) -> tuple:
+        """Adapters the user's tenant may use (plan-gated, fail-closed)."""
+        tenant = store.tenant(user["tenant_id"])
+        return plan_registry.allowed_for(tenant["plan"] if tenant else None)
+
     def page(request, template: str, status: int = 200, **extra):
         return _TEMPLATES.TemplateResponse(
             request, template, ctx(request, **extra), status_code=status)
@@ -208,9 +222,12 @@ def create_app(settings: Settings | None = None,
                          "ports": t["ports"], "consent_badge": badge,
                          "last_scan": (last["created_at"][:16].replace("T", " ")
                                        if last else "—")})
+        allowed = _allowed_tools(user)
         return page(request, "home.html", targets=rows,
-                    panel_adapters=PANEL_ADAPTERS,
-                    default_adapters=settings.scan_adapters.split(","))
+                    panel_adapters=allowed,
+                    default_adapters=[a for a in
+                                      settings.scan_adapters.split(",")
+                                      if a in allowed])
 
     @app.post("/targets")
     async def create_target(request: Request, host: str = Form(...),
@@ -226,7 +243,14 @@ def create_app(settings: Settings | None = None,
                 "/?m=Porte+non+valide:+numeri+separati+da+virgola+"
                 "(es.+80,443)", status_code=303)
         form = await request.form()
-        adapters_ok = _validate_adapters(form.getlist("adapters"))
+        allowed = _allowed_tools(user)
+        values = form.getlist("adapters")
+        bad = _plan_violations(values, allowed)
+        if bad:
+            return RedirectResponse(
+                "/?m=Strumenti+non+inclusi+nel+tuo+piano:+"
+                + "%2C".join(bad), status_code=303)
+        adapters_ok = _validate_adapters(values, allowed)
         if adapters_ok is None:
             return RedirectResponse(
                 "/?m=Seleziona+almeno+uno+strumento+di+scansione",
@@ -245,7 +269,14 @@ def create_app(settings: Settings | None = None,
         if not target:
             raise HTTPException(404)
         form = await request.form()
-        adapters_ok = _validate_adapters(form.getlist("adapters"))
+        allowed = _allowed_tools(user)
+        values = form.getlist("adapters")
+        bad = _plan_violations(values, allowed)
+        if bad:
+            return RedirectResponse(
+                f"/targets/{tid}?m=Strumenti+non+inclusi+nel+tuo+piano:+"
+                + "%2C".join(bad), status_code=303)
+        adapters_ok = _validate_adapters(values, allowed)
         if adapters_ok is None:
             return RedirectResponse(
                 f"/targets/{tid}?m=Seleziona+almeno+uno+strumento",
@@ -294,10 +325,14 @@ def create_app(settings: Settings | None = None,
             scans.append({"id": s["id"], "created_at": s["created_at"],
                           "status": s["status"], "status_badge": status_badge,
                           "counts_html": counts_html, "drift_html": drift_html})
-        current = (target["adapters"] or settings.scan_adapters).split(",")
+        allowed = _allowed_tools(user)
+        # what will actually run: the stored selection ∩ the plan
+        current = [a for a in
+                   (target["adapters"] or settings.scan_adapters).split(",")
+                   if a in allowed]
         return page(request, "target.html", target=target, consent=consent,
                     consent_expires=expires, scans=scans,
-                    panel_adapters=PANEL_ADAPTERS, current_adapters=current)
+                    panel_adapters=allowed, current_adapters=current)
 
     @app.post("/targets/{tid}/consent/request")
     def consent_request(request: Request, tid: str,
@@ -405,11 +440,12 @@ def create_app(settings: Settings | None = None,
         for t in store.tenants():
             tenants.append({
                 "id": t["id"], "name": t["name"],
-                "created_at": t["created_at"],
+                "created_at": t["created_at"], "plan": t["plan"],
                 "n_users": len(store.users_of_tenant(t["id"])),
                 "n_targets": len(store.targets(t["id"])),
             })
         return page(request, "admin.html", tenants=tenants,
+                    plan_names=sorted(plan_registry.PLANS),
                     temp_password=request.query_params.get("pw", ""))
 
     @app.get("/admin/audit", response_class=HTMLResponse)
@@ -461,12 +497,29 @@ def create_app(settings: Settings | None = None,
                     events=events[:60])
 
     @app.post("/admin/tenants")
-    def admin_create_tenant(request: Request, name: str = Form(...)):
+    def admin_create_tenant(request: Request, name: str = Form(...),
+                            plan: str = Form("pilot")):
         user = require_user(request)
         if user["role"] != "platform":
             raise HTTPException(403)
-        store.create_tenant(name.strip())
+        if plan not in plan_registry.PLANS:
+            plan = "pilot"
+        store.create_tenant(name.strip(), plan=plan)
         return RedirectResponse("/admin?m=Tenant+creato", status_code=303)
+
+    @app.post("/admin/tenants/{tenant_id}/plan")
+    def admin_set_plan(request: Request, tenant_id: str,
+                       plan: str = Form(...)):
+        user = require_user(request)
+        if user["role"] != "platform":
+            raise HTTPException(403)
+        if plan not in plan_registry.PLANS:
+            return RedirectResponse(
+                "/admin?m=Piano+sconosciuto", status_code=303)
+        store.set_tenant_plan(tenant_id, plan)
+        return RedirectResponse(
+            "/admin?m=Piano+aggiornato+(" + plan.replace(",", "%2C") + ")",
+            status_code=303)
 
     @app.post("/admin/users")
     def admin_create_user(request: Request, tenant_id: str = Form(...),

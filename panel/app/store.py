@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS tenants (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     lang TEXT NOT NULL DEFAULT 'it',
+    plan TEXT NOT NULL DEFAULT 'pilot',   -- tool gate: plans.allowed_for()
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS users (
@@ -97,6 +98,12 @@ class Store:
                     self.db.execute("PRAGMA table_info(targets)")}
             if "adapters" not in cols:
                 self.db.execute("ALTER TABLE targets ADD COLUMN adapters TEXT")
+            tcols = {r["name"] for r in
+                     self.db.execute("PRAGMA table_info(tenants)")}
+            if "plan" not in tcols:
+                self.db.execute(
+                    "ALTER TABLE tenants ADD COLUMN plan TEXT NOT NULL"
+                    " DEFAULT 'pilot'")
             self.db.commit()
 
     def x(self, sql: str, params=()) -> sqlite3.Cursor:
@@ -115,11 +122,16 @@ class Store:
             return cur
 
     # -- tenants / users ------------------------------------------------
-    def create_tenant(self, name: str, lang: str = "it") -> str:
+    def create_tenant(self, name: str, lang: str = "it",
+                      plan: str = "pilot") -> str:
         tid = new_id()
-        self.x("INSERT INTO tenants (id,name,lang,created_at) VALUES (?,?,?,?)",
-               (tid, name, lang, utcnow()))
+        self.x("INSERT INTO tenants (id,name,lang,plan,created_at)"
+               " VALUES (?,?,?,?,?)",
+               (tid, name, lang, plan, utcnow()))
         return tid
+
+    def set_tenant_plan(self, tenant_id: str, plan: str) -> None:
+        self.x("UPDATE tenants SET plan=? WHERE id=?", (plan, tenant_id))
 
     def tenant(self, tid: str):
         return self.x("SELECT * FROM tenants WHERE id=?", (tid,)).fetchone()
