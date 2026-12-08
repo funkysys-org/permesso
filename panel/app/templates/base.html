@@ -1,8 +1,14 @@
 <!doctype html>
-<html lang="it"><head><meta charset="utf-8">
+<html lang="{{ lang }}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJQZXJtZXNzbyBsb2dvIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBFMUIyQyIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0Y0RjdGQSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNOTYgMTc2VjEzNlE5NiA5NiAxMzYgOTZIMTc2Ii8+PHBhdGggZD0iTTMzNiA5NkgzNzZRNDExIDk2IDQxNiAxMzZWMTc2Ii8+PHBhdGggZD0iTTQxNiAzMzZWMzc2UTQxNiA0MTYgMzc2IDQxNkgzMzYiLz48cGF0aCBkPSJNMTc2IDQxNkgxMzZROTYgNDE2IDk2IDM3NlYzMzYiLz48L2c+PHBhdGggdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMCAtMykiIGZpbGw9IiMyRUU2QTYiIGQ9Ik0yMjIuNTAwIDI3My42MDBBNzIgNzIgMCAxIDEgMjg5LjUwMCAyNzMuNjAwTDMxMSAzNjZRMzE0IDM4MCAzMDAgMzgwSDIxMlExOTggMzgwIDIwMSAzNjZaIi8+PC9zdmc+">
 <title>{% block title %}permesso platform{% endblock %}</title>
+<meta name="description" content="{% block description %}{{ t("Permesso — scansione di sicurezza autorizzata con consenso verificabile.") }}{% endblock %}">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ self.description() }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ request.url }}">
+<link rel="canonical" href="{{ request.url }}">
 {% block head %}{% endblock %}
 <style>
 body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f9;color:#1a2332}
@@ -16,6 +22,9 @@ header button{background:transparent;color:#c9d6e5;border:1px solid #3d5a7a;bord
 .nav a:hover{color:#fff;background:#14273d}
 .nav a.on{color:#fff;border-bottom-color:#2EE6A6;font-weight:600}
 .nav .nav-sep{color:#7d93ab;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;margin:0 8px 0 16px}
+.lang{display:flex;gap:4px;align-items:center}
+.lang a{color:#9db2c8;text-decoration:none;font-size:.75rem;padding:2px 6px;border:1px solid #3d5a7a;border-radius:4px}
+.lang a.on{color:#fff;border-color:#2EE6A6}
 main{max-width:960px;margin:26px auto;padding:0 18px}
 .card{background:#fff;border:1px solid #dbe3ec;border-radius:10px;padding:18px 22px;margin:14px 0}
 h2{font-size:1.05rem;margin:2px 0 12px}
@@ -34,28 +43,67 @@ label{font-size:.82rem;color:#5b6470;display:block;margin-top:8px}
 code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;font-size:.85rem}
 .muted{color:#5b6470;font-size:.85rem}
 .counts span{display:inline-block;margin-right:10px;font-weight:600}
+.footer{max-width:960px;margin:26px auto;padding:18px;color:#5b6470;font-size:.82rem;display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid #dbe3ec}
+.footer a{color:#5b6470;margin-right:12px}
+.cookie-banner{position:fixed;left:0;right:0;bottom:0;background:#14273d;color:#fff;padding:14px 22px;display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:20;font-size:.9rem}
+.cookie-banner a{color:#2EE6A6}
+.cookie-banner form{margin:0}
 </style></head><body>
 <header><h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="26" height="26" role="img" aria-label="Permesso logo" style="vertical-align:-5px"><rect width="512" height="512" rx="112" fill="#0E1B2C"/><g fill="none" stroke="#F4F7FA" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"><path d="M96 176V136Q96 96 136 96H176"/><path d="M336 96H376Q416 96 416 136V176"/><path d="M416 336V376Q416 416 376 416H336"/><path d="M176 416H136Q96 416 96 376V336"/></g><path transform="translate(0 -3)" fill="#2EE6A6" d="M222.500 273.600A72 72 0 1 1 289.500 273.600L311 366Q314 380 300 380H212Q198 380 201 366Z"/></svg> permesso platform</h1>
 {% if user %}<span class="muted" style="color:#9db2c8">{{ tenant.name }} · {{ user.email }}</span>{% endif %}
 <div class="spacer"></div>
+{% set here = request.url.path + (("?" + request.url.query) if request.url.query else "") %}
+<div class="lang" aria-label="{{ t("Lingua") }}">
+  <a href="/lang/it?next={{ here|urlencode }}" class="{{ 'on' if lang == 'it' else '' }}">IT</a>
+  <a href="/lang/en?next={{ here|urlencode }}" class="{{ 'on' if lang == 'en' else '' }}">EN</a>
+</div>
 {% if user %}
-<form method="post" action="/logout"><button class="sec">Esci</button></form>
+<form method="post" action="/logout"><button class="sec">{{ t("Esci") }}</button></form>
 {% endif %}
 </header>
 {% if user %}
 <nav class="nav">
-  <a href="/" class="{{ 'on' if request.url.path == '/' or request.url.path.startswith('/targets') or request.url.path.startswith('/scans') else '' }}">Target</a>
+  <a href="/" class="{{ 'on' if request.url.path == '/' or request.url.path.startswith('/targets') or request.url.path.startswith('/scans') else '' }}">{{ t("Target") }}</a>
   {% if user.role == 'admin' %}
-  <a href="/billing" class="{{ 'on' if request.url.path.startswith('/billing') else '' }}">Piano</a>
+  <a href="/billing" class="{{ 'on' if request.url.path.startswith('/billing') else '' }}">{{ t("Piano") }}</a>
   {% endif %}
   {% if user.role == 'platform' %}
-  <span class="nav-sep">Piattaforma</span>
-  <a href="/admin" class="{{ 'on' if request.url.path == '/admin' else '' }}">Tenant</a>
-  <a href="/admin/audit" class="{{ 'on' if request.url.path.startswith('/admin/audit') else '' }}">Audit</a>
+  <span class="nav-sep">{{ t("Piattaforma") }}</span>
+  <a href="/admin" class="{{ 'on' if request.url.path == '/admin' else '' }}">{{ t("Tenant") }}</a>
+  <a href="/admin/audit" class="{{ 'on' if request.url.path.startswith('/admin/audit') else '' }}">{{ t("Audit") }}</a>
   {% endif %}
+</nav>
+{% else %}
+<nav class="nav">
+  <a href="/" class="{{ 'on' if request.url.path == '/' else '' }}">{{ t("Home") }}</a>
+  <a href="/#come-funziona">{{ t("Come funziona") }}</a>
+  <a href="/#piani">{{ t("Piani") }}</a>
+  <a href="/faq" class="{{ 'on' if request.url.path == '/faq' else '' }}">{{ t("FAQ") }}</a>
+  <a href="/login" class="{{ 'on' if request.url.path == '/login' else '' }}">{{ t("Accedi") }}</a>
 </nav>
 {% endif %}
 <main>
 {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
 {% block body %}{% endblock %}
-</main></body></html>
+</main>
+<footer class="footer">
+  <div>© {{ year }} permesso</div>
+  <div>
+    <a href="/privacy">{{ t("Privacy") }}</a>
+    <a href="/cookies">{{ t("Cookie") }}</a>
+    <a href="/terms">{{ t("Termini") }}</a>
+    <a href="/dpa">{{ t("DPA") }}</a>
+    <a href="/faq">{{ t("FAQ") }}</a>
+  </div>
+</footer>
+{% if not cookie_notice %}
+<div class="cookie-banner" role="dialog" aria-label="{{ t("Cookie") }}">
+  <div>{{ t("Usiamo solo cookie tecnici per sessione, lingua e preferenze. Nessuna profilazione.") }}
+    <a href="/cookies">{{ t("Cookie policy") }}</a></div>
+  <form method="post" action="/cookie-notice">
+    <input type="hidden" name="next" value="{{ here }}">
+    <button type="submit">{{ t("Ho capito") }}</button>
+  </form>
+</div>
+{% endif %}
+</body></html>

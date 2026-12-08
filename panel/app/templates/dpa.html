@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Data Processing Agreement — permesso{% endblock %}
+{% block description %}{{ t("Schema di Data Processing Agreement per i tenant del panel permesso.") }}{% endblock %}
+{% block body %}
+<div class="card">
+<h2>Data Processing Agreement</h2>
+<p class="muted">{{ t("Ultimo aggiornamento:") }} {{ legal.updated }}</p>
+<p class="flash">{{ t("Bozza tecnica: completare i dati tra parentesi quadre prima della pubblicazione.") }}</p>
+
+<h3>{{ t("Parti e ruoli") }}</h3>
+<p>{{ t("Il cliente/tenant agisce come titolare del trattamento; il gestore del servizio agisce come responsabile per i dati trattati tramite il panel. Il titolare del servizio è") }} {{ legal.entity }}, {{ legal.address }}, {{ legal.vat }}.</p>
+
+<h3>{{ t("Oggetto e durata") }}</h3>
+<p>{{ t("Trattamento di target, contatti tecnici, consensi, risultati e report per erogare scansioni e monitoraggio, per la durata del rapporto di servizio.") }}</p>
+
+<h3>{{ t("Categorie di dati") }}</h3>
+<p>{{ t("Dati di account e contatto, host e porte, indirizzi email dei proprietari, artefatti di consenso, metadati tecnici e contenuti dei report. Non sono richiesti dati particolari.") }}</p>
+
+<h3>{{ t("Istruzioni documentate") }}</h3>
+<p>{{ t("Il responsabile tratta i dati solo per erogare il servizio e secondo le istruzioni del titolare, salvo obblighi di legge. Le scansioni restano subordinate a un'autorizzazione valida.") }}</p>
+
+<h3>{{ t("Riservatezza e sicurezza") }}</h3>
+<p>{{ t("Accesso limitato al personale autorizzato, isolamento dei tenant, hash delle password, controlli di accesso e registrazione degli eventi. Il titolare deve configurare utenti e ruoli con criterio di minimo privilegio.") }}</p>
+
+<h3>{{ t("Sub-responsabili") }}</h3>
+<p>{{ t("Possono essere utilizzati fornitori di hosting, posta elettronica e pagamenti. L'elenco aggiornato e le eventuali modifiche vanno comunicati secondo gli accordi contrattuali.") }}</p>
+
+<h3>{{ t("Diritti degli interessati") }}</h3>
+<p>{{ t("Il responsabile supporta il titolare nel rispondere a richieste di accesso, rettifica, cancellazione, limitazione, portabilità e opposizione, per quanto tecnicamente possibile.") }}</p>
+
+<h3>{{ t("Cancellazione e restituzione") }}</h3>
+<p>{{ t("Alla cessazione i dati possono essere eliminati o restituiti secondo le funzionalità del panel e gli accordi tra le parti, salvo obblighi di conservazione.") }}</p>
+
+<h3>{{ t("Audit e contatti") }}</h3>
+<p>{{ t("Le verifiche di conformità sono concordate tra le parti senza compromettere sicurezza o riservatezza. Contatto:") }} {{ legal.email }}</p>
+</div>
+{% endblock %}

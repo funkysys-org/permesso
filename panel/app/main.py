@@ -15,11 +15,14 @@ import urllib.parse
 from dataclasses import dataclass
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import billing
 from . import consent_state
+from . import i18n
 from . import nullaosta_client
 from . import plans as plan_registry
 from . import schedules as schedule_math
@@ -55,6 +58,22 @@ class Settings:
     stripe_price_pro: str = ""
     billing_success_url: str = ""
     billing_cancel_url: str = ""
+    legal_entity: str = "[ragione sociale]"
+    legal_address: str = "[indirizzo]"
+    legal_email: str = "[email privacy]"
+    legal_vat: str = "[P.IVA/CF]"
+    legal_jurisdiction: str = "[foro/legge applicabile]"
+    legal_updated: str = "2026-12-08"
+
+    def legal_dict(self) -> dict:
+        return {
+            "entity": self.legal_entity,
+            "address": self.legal_address,
+            "email": self.legal_email,
+            "vat": self.legal_vat,
+            "jurisdiction": self.legal_jurisdiction,
+            "updated": self.legal_updated,
+        }
 
     @property
     def billing_enabled(self) -> bool:
@@ -89,7 +108,19 @@ class Settings:
             stripe_price_pro=os.environ.get("STRIPE_PRICE_PRO", ""),
             billing_success_url=os.environ.get("BILLING_SUCCESS_URL", ""),
             billing_cancel_url=os.environ.get("BILLING_CANCEL_URL", ""),
+            legal_entity=os.environ.get("LEGAL_ENTITY", "[ragione sociale]"),
+            legal_address=os.environ.get("LEGAL_ADDRESS", "[indirizzo]"),
+            legal_email=os.environ.get("LEGAL_EMAIL", "[email privacy]"),
+            legal_vat=os.environ.get("LEGAL_VAT", "[P.IVA/CF]"),
+            legal_jurisdiction=os.environ.get(
+                "LEGAL_JURISDICTION", "[foro/legge applicabile]"),
+            legal_updated=os.environ.get("LEGAL_UPDATED", "2026-12-08"),
         )
+
+
+def _local_path(value: str) -> str:
+    """Only allow same-site absolute paths in redirect targets."""
+    return value if value.startswith("/") and not value.startswith("//") else "/"
 
 
 def _validate_ports(ports: str) -> str | None:
@@ -166,18 +197,28 @@ def create_app(settings: Settings | None = None,
                           role="platform", tenant_id=None)
 
     # ---- helpers -------------------------------------------------------
-    def ctx(request: Request, **extra):
-        user = None
+    def current_user(request: Request):
         token = request.cookies.get("pp_session")
-        if token:
-            user = store.user_for_session(token)
+        return store.user_for_session(token) if token else None
+
+    def ctx(request: Request, **extra):
+        user = current_user(request)
         tenant = store.tenant(user["tenant_id"]) if user and user["tenant_id"] else None
+        lang = i18n.request_lang(request, user, tenant)
+
+        def t(text, **values):
+            return i18n.translate(text, lang, **values)
+
         return {"request": request, "user": user, "tenant": tenant or {"name": ""},
-                "flash": request.query_params.get("m", ""), **extra}
+                "lang": lang, "t": t,
+                "flash": i18n.translate(request.query_params.get("m", ""), lang),
+                "year": dt.datetime.now().year,
+                "legal": settings.legal_dict(),
+                "cookie_notice": request.cookies.get("pp_cookie_notice") == "1",
+                **extra}
 
     def require_user(request: Request):
-        token = request.cookies.get("pp_session")
-        user = store.user_for_session(token) if token else None
+        user = current_user(request)
         if not user:
             raise HTTPException(302, headers={"Location": "/login"})
         return user
@@ -218,6 +259,20 @@ def create_app(settings: Settings | None = None,
         return {"ok": True,
                 "consent_authority": bool(issuer_pubkey())}
 
+    @app.get("/lang/{code}")
+    def set_language(request: Request, code: str, next: str = "/"):
+        if code not in i18n.SUPPORTED:
+            raise HTTPException(404)
+        dest = _local_path(next)
+        token = request.cookies.get("pp_session")
+        user = store.user_for_session(token) if token else None
+        if user and user["tenant_id"]:
+            store.set_tenant_lang(user["tenant_id"], code)
+        resp = RedirectResponse(dest, status_code=303)
+        resp.set_cookie("pp_lang", code, max_age=365 * 24 * 3600,
+                        httponly=True, samesite="lax")
+        return resp
+
     @app.get("/login", response_class=HTMLResponse)
     def login_form(request: Request):
         return page(request, "login.html")
@@ -239,6 +294,12 @@ def create_app(settings: Settings | None = None,
         dest = "/admin" if user["role"] == "platform" and not user["tenant_id"] else "/"
         resp = RedirectResponse(dest, status_code=303)
         resp.set_cookie("pp_session", token, httponly=True, samesite="lax")
+        if user["tenant_id"]:
+            tenant = store.tenant(user["tenant_id"])
+            if tenant:
+                resp.set_cookie(
+                    "pp_lang", i18n.normalize(tenant["lang"]),
+                    max_age=365 * 24 * 3600, httponly=True, samesite="lax")
         return resp
 
     @app.post("/logout")
@@ -253,23 +314,33 @@ def create_app(settings: Settings | None = None,
     # ---- home ----------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
-        user = require_user(request)
+        user = current_user(request)
+        if user is None:
+            return page(
+                request, "site_home.html",
+                plans=[plan_registry.plan_for(k)
+                       for k in ("free", "base", "pro")])
         if user["role"] == "platform" and not user["tenant_id"]:
             return RedirectResponse("/admin", status_code=303)
         require_tenant_user(request)
         rows = []
         sched_map = {s["target_id"]: s for s in
                      store.schedules_for_tenant(user["tenant_id"])}
+        lang = i18n.request_lang(
+            request, user, store.tenant(user["tenant_id"]))
         for t in store.targets(user["tenant_id"]):
             consent = store.consent_for_target(user["tenant_id"], t["id"])
             scans = store.scans_of_target(user["tenant_id"], t["id"])
             last = scans[0] if scans else None
             if consent and consent["status"] == "authorized":
-                badge = '<span class="badge b-ok">✓ autorizzato</span>'
+                badge = '<span class="badge b-ok">' + i18n.translate(
+                    "✓ autorizzato", lang) + '</span>'
             elif consent and consent["status"] == "pending":
-                badge = '<span class="badge b-wait">in attesa</span>'
+                badge = '<span class="badge b-wait">' + i18n.translate(
+                    "in attesa", lang) + '</span>'
             else:
-                badge = '<span class="badge b-bad">da richiedere</span>'
+                badge = '<span class="badge b-bad">' + i18n.translate(
+                    "da richiedere", lang) + '</span>'
             rows.append({"id": t["id"], "host": t["host"], "label": t["label"],
                          "ports": t["ports"], "consent_badge": badge,
                          "last_scan": (last["created_at"][:16].replace("T", " ")
@@ -292,6 +363,59 @@ def create_app(settings: Settings | None = None,
                            "scans_month": store.scan_count_for_month(
                                user["tenant_id"]),
                            "scans_limit": scan_limit})
+
+    # ---- public site ---------------------------------------------------
+    @app.get("/faq", response_class=HTMLResponse)
+    def faq(request: Request):
+        return page(request, "faq.html")
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy(request: Request):
+        return page(request, "privacy.html")
+
+    @app.get("/cookies", response_class=HTMLResponse)
+    def cookies(request: Request):
+        return page(request, "cookies.html")
+
+    @app.get("/terms", response_class=HTMLResponse)
+    def terms(request: Request):
+        return page(request, "terms.html")
+
+    @app.get("/dpa", response_class=HTMLResponse)
+    def dpa(request: Request):
+        return page(request, "dpa.html")
+
+    @app.post("/cookie-notice")
+    def cookie_notice(next: str = Form("/")):
+        resp = RedirectResponse(_local_path(next), status_code=303)
+        resp.set_cookie("pp_cookie_notice", "1", max_age=180 * 24 * 3600,
+                        httponly=True, samesite="lax")
+        return resp
+
+    @app.get("/sitemap.xml")
+    def sitemap():
+        base = settings.base_url.rstrip("/")
+        paths = ("/", "/faq", "/privacy", "/cookies", "/terms", "/dpa")
+        urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in paths)
+        xml = ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+               "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+               f"{urls}</urlset>")
+        return Response(xml, media_type="application/xml")
+
+    @app.get("/robots.txt")
+    def robots():
+        base = settings.base_url.rstrip("/")
+        return Response(
+            "User-agent: *\nAllow: /\nDisallow: /admin\n"
+            "Disallow: /billing\nDisallow: /targets\nDisallow: /scans\n"
+            f"Sitemap: {base}/sitemap.xml\n",
+            media_type="text/plain")
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_errors(request: Request, exc: StarletteHTTPException):
+        if exc.status_code == 404:
+            return page(request, "not_found.html", status=404)
+        return await http_exception_handler(request, exc)
 
     @app.post("/targets")
     async def create_target(request: Request, host: str = Form(...),
@@ -370,6 +494,8 @@ def create_app(settings: Settings | None = None,
         consent_expired = bool(
             consent and consent["status"] == "authorized"
             and consent_state.is_expired(consent))
+        lang = i18n.request_lang(
+            request, user, store.tenant(user["tenant_id"]))
         scans = []
         for s in store.scans_of_target(user["tenant_id"], tid):
             counts_html = ""
@@ -380,13 +506,18 @@ def create_app(settings: Settings | None = None,
                     f'<span style="color:{SEV_COLORS[k]}">{k[0]}:{c.get(k, 0)}</span>'
                     for k in order if c.get(k))
             status_badge = {
-                "done": '<span class="badge b-ok">completata</span>',
-                "queued": '<span class="badge b-wait">in coda</span>',
-                "running": '<span class="badge b-wait">in corso</span>',
-                "failed": '<span class="badge b-bad">fallita</span>',
+                "done": '<span class="badge b-ok">' + i18n.translate(
+                    "completata", lang) + '</span>',
+                "queued": '<span class="badge b-wait">' + i18n.translate(
+                    "in coda", lang) + '</span>',
+                "running": '<span class="badge b-wait">' + i18n.translate(
+                    "in corso", lang) + '</span>',
+                "failed": '<span class="badge b-bad">' + i18n.translate(
+                    "fallita", lang) + '</span>',
             }.get(s["status"], f'<span class="badge b-mut">{s["status"]}</span>')
             if s["origin"] == "import":
-                status_badge += ' <span class="badge b-mut">⤓ importata</span>'
+                status_badge += ' <span class="badge b-mut">⤓ ' + \
+                    i18n.translate("importata", lang) + '</span>'
             drift_html = ""
             if s["drift"]:
                 d = json.loads(s["drift"])
@@ -966,33 +1097,51 @@ def create_app(settings: Settings | None = None,
             except nullaosta_client.ConsentError as exc:
                 consent_err = str(exc)
         # 2) platform activity, rebuilt from the database
+        lang = i18n.request_lang(request, user, None)
         events = []
         for s in store.recent_scans_all(30):
             c = json.loads(s["counts"]) if s["counts"] else {}
             tot = sum(c.values()) if c else 0
-            detail = (f"scan {s['target_host']} → {s['status']}"
-                      + (f" ({tot} rilievi)" if s["status"] == "done" else "")
-                      + (f" · {s['error'][:60]}" if s["error"] else ""))
-            events.append({"ts": s["created_at"], "kind": "scansione",
+            detail = i18n.translate(
+                "scan {host} → {status}", lang,
+                host=s["target_host"],
+                status=i18n.translate(s["status"], lang))
+            if s["status"] == "done":
+                detail += i18n.translate(" ({n} rilievi)", lang, n=tot)
+            if s["error"]:
+                detail += f" · {s['error'][:60]}"
+            events.append({"ts": s["created_at"],
+                           "kind": i18n.translate("scansione", lang),
                            "tenant": s["tenant_name"], "detail": detail})
         for c in store.recent_consents_all(30):
             ev = ""
             if c["artifact"]:
                 try:
-                    ev = (" (via " + json.loads(c["artifact"])
-                          ["authorization"]["evidence"] + ")")
+                    ev = i18n.translate(
+                        " (via {evidence})", lang,
+                        evidence=json.loads(c["artifact"])
+                        ["authorization"]["evidence"])
                 except (ValueError, KeyError):
                     pass
-            detail = f"consenso {c['target_host']} → {c['status']}{ev}"
-            events.append({"ts": c["created_at"], "kind": "consenso",
+            detail = i18n.translate(
+                "consenso {host} → {status}{evidence}", lang,
+                host=c["target_host"],
+                status=i18n.translate(c["status"], lang), evidence=ev)
+            events.append({"ts": c["created_at"],
+                           "kind": i18n.translate("consenso", lang),
                            "tenant": c["tenant_name"], "detail": detail})
         for u in store.recent_users_all(30):
-            who = u["tenant_name"] or "platform"
-            events.append({"ts": u["created_at"], "kind": "utente",
-                           "tenant": who, "detail": f"{u['email']} ({u['role']})"})
+            who = u["tenant_name"] or i18n.translate("platform", lang)
+            events.append({
+                "ts": u["created_at"],
+                "kind": i18n.translate("utente", lang),
+                "tenant": who,
+                "detail": f"{u['email']} ({i18n.translate(u['role'], lang)})"})
         for t in store.tenants():
-            events.append({"ts": t["created_at"], "kind": "tenant",
-                           "tenant": t["name"], "detail": "creato"})
+            events.append({"ts": t["created_at"],
+                           "kind": i18n.translate("tenant", lang),
+                           "tenant": t["name"],
+                           "detail": i18n.translate("creato", lang)})
         events.sort(key=lambda e: e["ts"], reverse=True)
         return page(request, "admin_audit.html", consent_log=consent_log,
                     consent_err=consent_err,

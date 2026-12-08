@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **panel: public site + legal/GDPR pages.** Anonymous visitors get a
+  marketing home (product, how it works, checks, live plan prices) while
+  authenticated users keep the dashboard. New public FAQ, privacy,
+  cookie policy, terms and DPA pages, all IT/EN, with legal identity
+  fields driven by `LEGAL_*` env placeholders. Technical cookie notice
+  (`pp_cookie_notice`, 180 days), public sitemap/robots and localized
+  404. No analytics or profiling cookies.
+
+- **panel: IT/EN interface.** Tenant language (`tenants.lang`) drives
+  UI, reports and email; anonymous/platform users use a validated
+  `pp_lang` cookie. Language switch with local-only redirects, server
+  badges and flash messages translated, worker notifications localized,
+  static key-coverage test.
+
 - **panel: plan prices updated.** Base is now €6/mese and Pro
   €12/mese to match the Stripe sandbox prices; checkout still uses
   the env-configured Price IDs.

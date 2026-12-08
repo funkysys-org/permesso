@@ -160,6 +160,26 @@ restano in coda e verranno eseguite). Questo evita che una scansione
 interrotta da un riavvio blocchi per sempre schedulazione ed
 eliminazione del target.
 
+## Sito pubblico, lingue e GDPR
+
+La home `/` è pubblica per i visitatori e resta la dashboard per gli
+utenti autenticati. Il sito pubblico include `/faq`, `/privacy`,
+`/cookies`, `/terms` e `/dpa`; tutte le pagine sono IT/EN.
+
+La lingua si cambia da **IT/EN** in alto. Per gli utenti di un tenant
+il valore è salvato in `tenants.lang` e guida UI, report CLI ed email;
+per visitatori e platform admin vale il cookie `pp_lang`.
+
+I dati legali sono segnaposto configurabili in `panel/.env`:
+`LEGAL_ENTITY`, `LEGAL_ADDRESS`, `LEGAL_EMAIL`, `LEGAL_VAT`,
+`LEGAL_JURISDICTION`, `LEGAL_UPDATED`. I testi legali sono bozze
+tecniche da completare e far verificare prima della pubblicazione.
+
+Il banner cookie usa `pp_cookie_notice` (180 giorni): il panel impiega
+solo cookie tecnici (`pp_session`, `pp_lang`, `pp_cookie_notice`) e non
+carica analytics o profilazione. `sitemap.xml` e `robots.txt` sono
+pubblici.
+
 ## Billing (Stripe, opzionale)
 
 Il panel non vede mai carte: usa **Stripe Checkout** e il **Customer

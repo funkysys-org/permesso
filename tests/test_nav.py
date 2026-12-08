@@ -1,6 +1,6 @@
 """Role-aware navigation in the shared base template.
 
-- anonymous visitors get no menu (login page)
+- anonymous visitors get the public marketing home with the public nav
 - a tenant member sees the tenant area only (Target)
 - a platform admin additionally sees the Piattaforma section
   (Tenant, Audit) — the menu mirrors the server-side role guards,
@@ -43,13 +43,17 @@ class NavTests(unittest.TestCase):
             follow_redirects=True)
 
     # -- anonymous ------------------------------------------------------
-    def test_login_page_has_no_nav(self):
-        r = self.client.get("/login")
-        self.assertNotIn('class="nav"', r.text)
-
-    def test_anonymous_root_redirects_to_login_without_nav(self):
+    def test_anonymous_root_is_public_with_nav(self):
         r = self.client.get("/", follow_redirects=True)
-        self.assertNotIn('class="nav"', r.text)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('class="nav"', r.text)
+        self.assertIn("Scansione di sicurezza autorizzata", r.text)
+        self.assertIn('href="/login"', r.text)
+
+    def test_login_page_has_public_nav(self):
+        r = self.client.get("/login")
+        self.assertIn('class="nav"', r.text)
+        self.assertIn('href="/login" class="on"', r.text)
 
     # -- platform admin -------------------------------------------------
     def test_platform_sees_platform_section(self):

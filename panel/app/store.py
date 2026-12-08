@@ -190,6 +190,10 @@ class Store:
     def set_tenant_plan(self, tenant_id: str, plan: str) -> None:
         self.x("UPDATE tenants SET plan=? WHERE id=?", (plan, tenant_id))
 
+    def set_tenant_lang(self, tenant_id: str, lang: str) -> None:
+        if lang in ("it", "en"):
+            self.x("UPDATE tenants SET lang=? WHERE id=?", (lang, tenant_id))
+
     def tenant(self, tid: str):
         return self.x("SELECT * FROM tenants WHERE id=?", (tid,)).fetchone()
 

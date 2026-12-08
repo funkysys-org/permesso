@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Scansione {{ scan.id }} — permesso platform{% endblock %}
+{% block title %}{{ t("Scansione di {host}", host=target.host) }} — permesso platform{% endblock %}
 {% block body %}
 <div class="card">
-<h2>Scansione di {{ target.host }} <span class="muted">{{ scan.created_at[:16].replace('T',' ') }}</span></h2>
+<h2>{{ t("Scansione di {host}", host=target.host) }} <span class="muted">{{ scan.created_at[:16].replace('T',' ') }}</span></h2>
 {% if scan.status == 'done' %}
 <div class="counts" style="margin:10px 0">
 {% for sev, n in counts_items %}
@@ -10,21 +10,20 @@
 {% endfor %}
 </div>
 {% if drift %}
-<p class="muted">Drift vs scansione precedente: <b>+{{ drift.added }}</b> nuovi,
-<b>-{{ drift.resolved }}</b> risolti, {{ drift.kept }} invariati
+<p class="muted">{{ t("Drift vs scansione precedente: +{added} nuovi, -{resolved} risolti, {kept} invariati", added=drift.added, resolved=drift.resolved, kept=drift.kept) }}
 {% if drift.new_critical or drift.new_high %}
-— <span style="color:#c62828;font-weight:600">⚠ {{ drift.new_critical }} CRITICAL e {{ drift.new_high }} HIGH nuovi (alert inviato)</span>
+— <span style="color:#c62828;font-weight:600">{{ t("⚠ {critical} CRITICAL e {high} HIGH nuovi (alert inviato)", critical=drift.new_critical, high=drift.new_high) }}</span>
 {% endif %}</p>
 {% else %}
-<p class="muted">Prima scansione di questo target: nessun confronto disponibile.</p>
+<p class="muted">{{ t("Prima scansione di questo target: nessun confronto disponibile.") }}</p>
 {% endif %}
-<p><a class="btn" href="/scans/{{ scan.id }}/report" target="_blank">Apri il report completo ↗</a></p>
+<p><a class="btn" href="/scans/{{ scan.id }}/report" target="_blank">{{ t("Apri il report completo ↗") }}</a></p>
 {% elif scan.status == 'failed' %}
-<p><span class="badge b-bad">fallita</span></p>
+<p><span class="badge b-bad">{{ t("fallita") }}</span></p>
 <p class="muted">{{ scan.error }}</p>
 {% else %}
-<p><span class="badge b-wait">{{ scan.status }}</span> <span class="muted">il worker la esegue entro pochi secondi — ricarica la pagina.</span></p>
+<p><span class="badge b-wait">{{ t(scan.status) }}</span> <span class="muted">{{ t("il worker la esegue entro pochi secondi — ricarica la pagina.") }}</span></p>
 {% endif %}
 </div>
-<p><a class="btn sec" href="/targets/{{ target.id }}">← Torna al target</a></p>
+<p><a class="btn sec" href="/targets/{{ target.id }}">{{ t("← Torna al target") }}</a></p>
 {% endblock %}

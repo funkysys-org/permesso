@@ -2,18 +2,18 @@
 {% block title %}Admin — permesso platform{% endblock %}
 {% block body %}
 <div class="card">
-<h2>Tenant</h2>
-<p><a class="btn" href="/admin/audit">Registro di audit →</a></p>
+<h2>{{ t("Tenant") }}</h2>
+<p><a class="btn" href="/admin/audit">{{ t("Registro di audit →") }}</a></p>
 </div>
 
 <div class="card">
-<h2>Piani</h2>
+<h2>{{ t("Piani") }}</h2>
 <table>
-<tr><th>Piano</th><th>Prezzo</th><th>Target max</th><th>Scansioni/mese</th><th>Strumenti</th></tr>
+<tr><th>{{ t("Piano") }}</th><th>{{ t("Prezzo") }}</th><th>{{ t("Target max") }}</th><th>{{ t("Scansioni/mese") }}</th><th>{{ t("Strumenti") }}</th></tr>
 {% for p in plan_catalog %}
 <tr>
   <td><b>{{ p.key }}</b></td>
-  <td>{{ p.price_label }}</td>
+  <td>{{ t(p.price_label) }}</td>
   <td>{{ p.max_targets if p.max_targets is not none else '∞' }}</td>
   <td>{{ p.scans_per_month if p.scans_per_month is not none else '∞' }}</td>
   <td class="muted">{{ p.adapters|join(', ') }}</td>
@@ -22,28 +22,28 @@
 </table>
 </div>
 
-{% for t in tenants %}
+{% for tn in tenants %}
 <div class="card">
-<h2>{{ t.name }} <span class="muted" style="font-weight:400">· creato {{ t.created_at[:10] }} · {{ t.n_targets }} target</span></h2>
+<h2>{{ tn.name }} <span class="muted" style="font-weight:400">{{ t("· creato {date} · {n} target", date=tn.created_at[:10], n=tn.n_targets) }}</span></h2>
 <p>
-  <form method="post" action="/admin/tenants/{{ t.id }}/plan" style="display:inline">
-    <label style="display:inline">Piano</label>
+  <form method="post" action="/admin/tenants/{{ tn.id }}/plan" style="display:inline">
+    <label style="display:inline">{{ t("Piano") }}</label>
     <select name="plan" onchange="this.form.submit()">
-      {% for p in plan_catalog %}<option value="{{ p.key }}" {% if p.key == t.plan %}selected{% endif %}>{{ p.key }} — {{ p.price_label }}</option>{% endfor %}
+      {% for p in plan_catalog %}<option value="{{ p.key }}" {% if p.key == tn.plan %}selected{% endif %}>{{ p.key }} — {{ t(p.price_label) }}</option>{% endfor %}
     </select>
   </form>
-  <form method="post" action="/admin/tenants/{{ t.id }}/rename" style="display:inline">
-    <input name="name" value="{{ t.name }}" required style="width:30%">
-    <button type="submit" class="sec">Rinomina</button>
+  <form method="post" action="/admin/tenants/{{ tn.id }}/rename" style="display:inline">
+    <input name="name" value="{{ tn.name }}" required style="width:30%">
+    <button type="submit" class="sec">{{ t("Rinomina") }}</button>
   </form>
-  <form method="post" action="/admin/tenants/{{ t.id }}/delete" style="display:inline"
-        onsubmit="return confirm('Eliminare definitivamente questo tenant con utenti, target e scansioni?')">
-    <button type="submit" class="danger">Elimina tenant</button>
+  <form method="post" action="/admin/tenants/{{ tn.id }}/delete" style="display:inline"
+        onsubmit="return confirm('{{ t("Eliminare definitivamente questo tenant con utenti, target e scansioni?") }}')">
+    <button type="submit" class="danger">{{ t("Elimina tenant") }}</button>
   </form>
 </p>
-<h3>Utenti</h3>
-{% if t.users %}
-{% for u in t.users %}
+<h3>{{ t("Utenti") }}</h3>
+{% if tn.users %}
+{% for u in tn.users %}
 <div style="border-top:1px solid #eef2f7;padding:8px 0">
   <form method="post" action="/admin/users/{{ u.id }}/update" style="display:inline">
     <input type="email" name="email" value="{{ u.email }}" required style="width:40%">
@@ -51,53 +51,53 @@
       <option value="member" {% if u.role == 'member' %}selected{% endif %}>member</option>
       <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option>
     </select>
-    <button type="submit" class="sec">Salva</button>
+    <button type="submit" class="sec">{{ t("Salva") }}</button>
   </form>
   <form method="post" action="/admin/users/{{ u.id }}/password" style="display:inline">
-    <button type="submit" class="sec">Reset password</button>
+    <button type="submit" class="sec">{{ t("Reset password") }}</button>
   </form>
   <form method="post" action="/admin/users/{{ u.id }}/delete" style="display:inline"
-        onsubmit="return confirm('Eliminare definitivamente questo utente?')">
-    <button type="submit" class="danger">Elimina</button>
+        onsubmit="return confirm('{{ t("Eliminare definitivamente questo utente?") }}')">
+    <button type="submit" class="danger">{{ t("Elimina") }}</button>
   </form>
 </div>
 {% endfor %}
 {% else %}
-<p class="muted">Nessun utente.</p>
+<p class="muted">{{ t("Nessun utente.") }}</p>
 {% endif %}
 </div>
 {% endfor %}
 
 <div class="card">
-<h2>Nuovo tenant</h2>
+<h2>{{ t("Nuovo tenant") }}</h2>
 <form method="post" action="/admin/tenants">
-  <label>Nuovo tenant (agenzia o cliente pilota)</label>
-  <input name="name" required placeholder="es. Studio Rossi" style="width:50%">
-  <label>Piano (strumenti e limiti)</label>
+  <label>{{ t("Nuovo tenant (agenzia o cliente pilota)") }}</label>
+  <input name="name" required placeholder="{{ t("es. Studio Rossi") }}" style="width:50%">
+  <label>{{ t("Piano (strumenti e limiti)") }}</label>
   <select name="plan">
-    {% for p in plan_catalog %}<option value="{{ p.key }}" {% if p.key == 'free' %}selected{% endif %}>{{ p.key }} — {{ p.price_label }}</option>{% endfor %}
+    {% for p in plan_catalog %}<option value="{{ p.key }}" {% if p.key == 'free' %}selected{% endif %}>{{ p.key }} — {{ t(p.price_label) }}</option>{% endfor %}
   </select>
-  <p><button type="submit">Crea tenant</button></p>
+  <p><button type="submit">{{ t("Crea tenant") }}</button></p>
 </form>
 </div>
 
 <div class="card">
-<h2>Invita un utente</h2>
+<h2>{{ t("Invita un utente") }}</h2>
 <form method="post" action="/admin/users">
-  <label>Tenant</label>
+  <label>{{ t("Tenant") }}</label>
   <select name="tenant_id" required>
-    {% for t in tenants %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+    {% for tn in tenants %}<option value="{{ tn.id }}">{{ tn.name }}</option>{% endfor %}
   </select>
-  <label>Email</label>
+  <label>{{ t("Email") }}</label>
   <input type="email" name="email" required style="width:60%">
-  <label>Ruolo</label>
-  <select name="role"><option value="member">member (usa il tenant)</option>
-  <option value="admin">admin (gestisce il tenant)</option></select>
-  <p><button type="submit">Crea utente</button>
-  <span class="muted">la password temporanea viene mostrata una sola volta</span></p>
+  <label>{{ t("Ruolo") }}</label>
+  <select name="role"><option value="member">{{ t("member (usa il tenant)") }}</option>
+  <option value="admin">{{ t("admin (gestisce il tenant)") }}</option></select>
+  <p><button type="submit">{{ t("Crea utente") }}</button>
+  <span class="muted">{{ t("la password temporanea viene mostrata una sola volta") }}</span></p>
 </form>
 {% if one_time_code %}
-<div class="flash">Password temporanea (mostrata solo ora):
+<div class="flash">{{ t("Password temporanea (mostrata solo ora):") }}
 <b style="user-select:all">{{ one_time_code }}</b></div>
 {% endif %}
 </div>

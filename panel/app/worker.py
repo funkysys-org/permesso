@@ -23,6 +23,7 @@ from permesso import ed25519
 from permesso import history
 
 from . import consent_state
+from . import i18n
 from . import mailer
 from . import plans
 from . import schedules as schedule_math
@@ -198,7 +199,7 @@ class Worker:
             try:
                 if mailer.send_schedule_notice(
                         user["email"], tenant["name"], target["host"],
-                        status, url):
+                        status, url, lang=tenant["lang"]):
                     sent += 1
                 else:
                     failed += 1
@@ -208,7 +209,9 @@ class Worker:
                     "schedule notice failed for %s", user["email"])
         self.store.log_schedule_event(
             tenant["id"], target["id"], "notified",
-            f"{sent} inviate, {failed} non inviate", sched["id"])
+            i18n.translate("{sent} inviate, {failed} non inviate",
+                           tenant["lang"], sent=sent, failed=failed),
+            sched["id"])
 
     @staticmethod
     def _consent_valid(consent, now_iso: str) -> bool:
@@ -329,4 +332,4 @@ class Worker:
         for user in self.store.users_of_tenant(tenant["id"]):
             mailer.send_alert(user["email"], tenant["name"], target["host"],
                               url, drift.get("new_critical", 0),
-                              drift.get("new_high", 0))
+                              drift.get("new_high", 0), lang=tenant["lang"])

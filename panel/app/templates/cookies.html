@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Cookie policy — permesso{% endblock %}
+{% block description %}{{ t("Cookie tecnici usati dal panel permesso e gestione delle preferenze.") }}{% endblock %}
+{% block body %}
+<div class="card">
+<h2>Cookie policy</h2>
+<p class="muted">{{ t("Ultimo aggiornamento:") }} {{ legal.updated }}</p>
+<p>{{ t("Usiamo solo cookie tecnici per sessione, lingua e preferenze. Nessuna profilazione.") }}</p>
+
+<h3>{{ t("Titolare del trattamento") }}</h3>
+<p>{{ legal.entity }} — {{ legal.address }} — {{ legal.vat }}.<br>
+{{ t("Contatto privacy:") }} {{ legal.email }}</p>
+
+<h3>{{ t("Cookie utilizzati") }}</h3>
+<table>
+<tr><th>{{ t("Nome") }}</th><th>{{ t("Finalità") }}</th><th>{{ t("Durata") }}</th></tr>
+<tr><td><code>pp_session</code></td><td>{{ t("Autenticazione e sessione utente") }}</td><td>{{ t("Sessione") }}</td></tr>
+<tr><td><code>pp_lang</code></td><td>{{ t("Lingua preferita") }}</td><td>{{ t("1 anno") }}</td></tr>
+<tr><td><code>pp_cookie_notice</code></td><td>{{ t("Memorizza la presa visione dell'informativa") }}</td><td>{{ t("180 giorni") }}</td></tr>
+</table>
+<p class="muted">{{ t("Sono cookie strettamente necessari o di preferenza: non richiedono consenso preventivo per finalità di profilazione.") }}</p>
+
+<h3>{{ t("Servizi esterni") }}</h3>
+<p>{{ t("Quando accedi a Stripe Checkout o al Customer Portal, Stripe può impostare cookie sul proprio dominio secondo la propria informativa. Il panel non incorpora cookie pubblicitari o di analytics.") }}</p>
+
+<h3>{{ t("Gestione dal browser") }}</h3>
+<p>{{ t("Puoi cancellare o bloccare i cookie dalle impostazioni del browser. Bloccando quelli tecnici, login e preferenze lingua potrebbero non funzionare.") }}</p>
+
+<h3>{{ t("Contatti") }}</h3>
+<p>{{ t("Per domande:") }} {{ legal.email }}</p>
+</div>
+{% endblock %}

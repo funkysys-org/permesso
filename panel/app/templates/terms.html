@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Termini di servizio") }} — permesso{% endblock %}
+{% block description %}{{ t("Condizioni d'uso del panel e del CLI permesso.") }}{% endblock %}
+{% block body %}
+<div class="card">
+<h2>{{ t("Termini di servizio") }}</h2>
+<p class="muted">{{ t("Ultimo aggiornamento:") }} {{ legal.updated }}</p>
+<p class="flash">{{ t("Bozza tecnica: completare i dati tra parentesi quadre prima della pubblicazione.") }}</p>
+
+<h3>{{ t("Il servizio") }}</h3>
+<p>{{ t("Permesso fornisce strumenti di verifica della sicurezza e un panel per gestire target, consensi, scansioni, report e monitoraggio. Il servizio non è un penetration test né una garanzia di assenza di vulnerabilità.") }}</p>
+
+<h3>{{ t("Account e sicurezza") }}</h3>
+<p>{{ t("Gli account sono personali. Devi custodire le credenziali e informarci di accessi non autorizzati. Il gestore può creare, sospendere o eliminare account secondo questi termini.") }}</p>
+
+<h3>{{ t("Uso autorizzato") }}</h3>
+<p>{{ t("Puoi analizzare solo sistemi per cui disponi di un'autorizzazione valida. È vietato usare Permesso contro terzi senza consenso, per attività illecite, per sovraccaricare sistemi o per eludere controlli di sicurezza.") }}</p>
+
+<h3>{{ t("Consenso e responsabilità") }}</h3>
+<p>{{ t("Il tenant è responsabile della veridicità dell'autorizzazione e della configurazione dei target. Il gate fail-closed non sostituisce la verifica umana della legittimità dell'incarico.") }}</p>
+
+<h3>{{ t("Piani e pagamenti") }}</h3>
+<p>{{ t("I piani a pagamento sono gestiti tramite Stripe. Prezzi, limiti e rinnovi sono mostrati prima del checkout. La cancellazione e il cambio piano avvengono dal Customer Portal.") }}</p>
+
+<h3>{{ t("Sospensione e cessazione") }}</h3>
+<p>{{ t("Possiamo sospendere il servizio in caso di abuso, uso non autorizzato, mancato pagamento o rischio per l'infrastruttura. Alla cessazione i dati possono essere eliminati secondo la configurazione di retention.") }}</p>
+
+<h3>{{ t("Proprietà intellettuale") }}</h3>
+<p>{{ t("Il software e i materiali del servizio restano dei rispettivi titolari. I report generati per il tenant possono essere usati e condivisi per la remediation dei propri sistemi.") }}</p>
+
+<h3>{{ t("Limitazioni") }}</h3>
+<p>{{ t("Il servizio è fornito con la diligenza ragionevole ma senza garanzia di disponibilità continua o di completezza dei rilievi. Nei limiti di legge, la responsabilità è limitata ai danni diretti documentati.") }}</p>
+
+<h3>{{ t("Modifiche") }}</h3>
+<p>{{ t("I termini possono essere aggiornati; la data in alto indica la versione corrente. L'uso continuato dopo la pubblicazione costituisce accettazione delle modifiche.") }}</p>
+
+<h3>{{ t("Legge applicabile e contatti") }}</h3>
+<p>{{ legal.entity }} — {{ legal.address }} — {{ legal.vat }}.<br>
+{{ t("Legge applicabile e foro:") }} {{ legal.jurisdiction }}.<br>
+{{ t("Contatto:") }} {{ legal.email }}</p>
+</div>
+{% endblock %}
