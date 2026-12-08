@@ -12,6 +12,7 @@
 {% block head %}{% endblock %}
 <style>
 body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f9;color:#1a2332}
+.topbar{position:sticky;top:0;z-index:40;box-shadow:0 2px 8px rgba(15,31,49,.12)}
 header{background:#14273d;color:#fff;padding:12px 22px;display:flex;align-items:center;gap:14px}
 header h1{font-size:1.05rem;margin:0;font-weight:600}
 header .spacer{flex:1}
@@ -49,6 +50,7 @@ code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;f
 .cookie-banner a{color:#2EE6A6}
 .cookie-banner form{margin:0}
 </style></head><body>
+<div class="topbar">
 <header><h1><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="26" height="26" role="img" aria-label="Permesso logo" style="vertical-align:-5px"><rect width="512" height="512" rx="112" fill="#0E1B2C"/><g fill="none" stroke="#F4F7FA" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"><path d="M96 176V136Q96 96 136 96H176"/><path d="M336 96H376Q416 96 416 136V176"/><path d="M416 336V376Q416 416 376 416H336"/><path d="M176 416H136Q96 416 96 376V336"/></g><path transform="translate(0 -3)" fill="#2EE6A6" d="M222.500 273.600A72 72 0 1 1 289.500 273.600L311 366Q314 380 300 380H212Q198 380 201 366Z"/></svg> permesso platform</h1>
 {% if user %}<span class="muted" style="color:#9db2c8">{{ tenant.name }} · {{ user.email }}</span>{% endif %}
 <div class="spacer"></div>
@@ -88,6 +90,7 @@ code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;f
   <a href="/login" class="{{ 'on' if request.url.path == '/login' else '' }}">{{ t("Accedi") }}</a>
 </nav>
 {% endif %}
+</div>
 <main>
 {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
 {% block body %}{% endblock %}
