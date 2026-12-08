@@ -17,6 +17,8 @@ DEFAULT = "it"
 EN = {
     # generic / navigation
     "Accedi": "Log in",
+    "Non hai un account? Per registrarti invia una email a":
+        "No account? To sign up, send an email to",
     "Home": "Home",
     "FAQ": "FAQ",
     "Privacy": "Privacy",

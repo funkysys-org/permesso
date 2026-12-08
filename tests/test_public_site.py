@@ -29,6 +29,15 @@ class PublicHomeTests(unittest.TestCase):
         self.store.create_user("mario@rossi.it",
                                security.hash_password(PW), "admin", self.tid)
 
+    def test_login_shows_registration_contact(self):
+        r = self.client.get("/login")
+        self.assertIn("Per registrarti", r.text)
+        self.assertIn('href="mailto:support@funkysys.org"', r.text)
+        self.client.post("/lang/en", data={"next": "/login"})
+        r = self.client.get("/login")
+        self.assertIn("To sign up", r.text)
+        self.assertIn('href="mailto:support@funkysys.org"', r.text)
+
     def test_topbar_is_sticky(self):
         base = (Path(__file__).resolve().parents[1] / "panel" / "app"
                 / "templates" / "base.html").read_text()
