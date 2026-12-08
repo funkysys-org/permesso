@@ -29,6 +29,11 @@ class PublicHomeTests(unittest.TestCase):
         self.store.create_user("mario@rossi.it",
                                security.hash_password(PW), "admin", self.tid)
 
+    def test_hero_background_rule_beats_card_background(self):
+        css = (Path(__file__).resolve().parents[1] / "panel" / "app"
+               / "templates" / "site_home.html").read_text()
+        self.assertIn("section.card.hero{", css)
+
     def test_anonymous_home_is_public_and_italian(self):
         r = self.client.get("/")
         self.assertEqual(r.status_code, 200)
