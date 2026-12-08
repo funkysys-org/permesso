@@ -102,7 +102,7 @@ passa dal tuo nginx) e ne pinnia la chiave pubblica al primo avvio:
 La selezione per-target È il listino: ogni piano (`panel/app/plans.py`,
 registro `PLANS`) dichiara adapter, prezzo e limiti. Tier attuali:
 `free` (€0: passive, testssl; 1 target, 5 scansioni/mese), `base`
-(€10/mese: + nuclei; 5 target, 50 scansioni/mese), `pro` (€19/mese:
+(€6/mese: + nuclei; 5 target, 50 scansioni/mese), `pro` (€12/mese:
 + wordpress; 20 target, 200 scansioni/mese) e `pilot` (interno:
 tutti gli strumenti, limiti illimitati). I nuovi tenant partono da
 `free`; i tenant esistenti conservano il piano che avevano. I prezzi

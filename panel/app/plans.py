@@ -38,10 +38,10 @@ class Plan:
 # plan -> tools + limits. 'pilot' = every tool, unlimited, internal.
 PLANS: dict[str, Plan] = {
     "free": Plan("free", ("passive", "testssl"), 0, 1, 5),
-    "base": Plan("base", ("passive", "testssl", "nuclei"), 10, 5, 50,
+    "base": Plan("base", ("passive", "testssl", "nuclei"), 6, 5, 50,
                  ("weekly",)),
     "pro": Plan("pro", ("passive", "wordpress", "testssl", "nuclei"),
-                19, 20, 200, ("daily", "weekly", "monthly")),
+                12, 20, 200, ("daily", "weekly", "monthly")),
     "pilot": Plan("pilot", ALL_ADAPTERS, None, None, None,
                   ("daily", "weekly", "monthly")),
 }

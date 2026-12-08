@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **panel: plan prices updated.** Base is now €6/mese and Pro
+  €12/mese to match the Stripe sandbox prices; checkout still uses
+  the env-configured Price IDs.
+
 - **panel worker: hermetic scanner invocation (root cause of the
   "flaky" real-scan test).** The worker launched `permesso` via PATH;
   any ambient CLI of a different version (an old pipx/system install)

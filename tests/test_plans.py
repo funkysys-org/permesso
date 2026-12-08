@@ -36,11 +36,11 @@ class PlanRegistryTests(unittest.TestCase):
         self.assertEqual(free.max_targets, 1)
         self.assertEqual(free.scans_per_month, 5)
         base = plans.plan_for("base")
-        self.assertEqual(base.price_eur_month, 10)
+        self.assertEqual(base.price_eur_month, 6)
         self.assertEqual(base.max_targets, 5)
         self.assertEqual(base.scans_per_month, 50)
         pro = plans.plan_for("pro")
-        self.assertEqual(pro.price_eur_month, 19)
+        self.assertEqual(pro.price_eur_month, 12)
         self.assertEqual(pro.max_targets, 20)
         self.assertEqual(pro.scans_per_month, 200)
         pilot = plans.plan_for("pilot")
@@ -97,8 +97,8 @@ class PlanAdminTests(unittest.TestCase):
         html = self.client.get("/admin").text
         for tier in ("free", "base", "pro", "pilot"):
             self.assertIn(f'value="{tier}"', html)
-        self.assertIn("€10/mese", html)
-        self.assertIn("€19/mese", html)
+        self.assertIn("€6/mese", html)
+        self.assertIn("€12/mese", html)
         self.assertIn('value="free" selected', html)
 
     def test_new_tenant_defaults_to_free(self):

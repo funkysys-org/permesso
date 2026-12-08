@@ -156,8 +156,8 @@ class BillingWebTests(unittest.TestCase):
         html = self.client.get("/billing").text
         self.assertIn("Base", html)
         self.assertIn("Pro", html)
-        self.assertIn("€10/mese", html)
-        self.assertIn("€19/mese", html)
+        self.assertIn("€6/mese", html)
+        self.assertIn("€12/mese", html)
 
     def test_checkout_redirects_to_stripe(self):
         self._login("admin@web.it", "pw-admin-1")
