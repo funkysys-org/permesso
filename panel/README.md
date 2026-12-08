@@ -179,6 +179,12 @@ Nel dashboard Stripe configura il webhook verso
 `checkout.session.completed`, `customer.subscription.updated`,
 `customer.subscription.deleted`. Parti in **test mode**.
 
+Nel **Customer Portal** (Stripe → Settings → Billing → Customer
+portal) abilita **Switch plan** e aggiungi i prodotti `Permesso Base`
+e `Permesso Pro` con i rispettivi Price. Senza questa configurazione
+il portale offre la cancellazione ma non upgrade/downgrade. La
+configurazione del portale è separata fra sandbox/test e live.
+
 Flusso: admin del tenant → **/billing** → Checkout → pagamento →
 webhook che attiva `base`/`pro`; cambio piano e cancellazione dal
 Customer Portal; `customer.subscription.deleted` riporta il tenant a
