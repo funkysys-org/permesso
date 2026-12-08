@@ -264,8 +264,8 @@ def create_app(settings: Settings | None = None,
         return {"ok": True,
                 "consent_authority": bool(issuer_pubkey())}
 
-    @app.get("/lang/{code}")
-    def set_language(request: Request, code: str, next: str = "/"):
+    @app.post("/lang/{code}")
+    def set_language(request: Request, code: str, next: str = Form("/")):
         if code not in i18n.SUPPORTED:
             raise HTTPException(404)
         dest = _local_path(next)

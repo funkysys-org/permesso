@@ -106,10 +106,10 @@ class I18nWebTests(unittest.TestCase):
         r = self.client.get("/login")
         self.assertIn('<html lang="it">', r.text)
         self.assertIn("Accedi", r.text)
-        self.assertIn('href="/lang/en', r.text)
+        self.assertIn('action="/lang/en', r.text)
 
     def test_switch_to_english_on_login_page(self):
-        r = self.client.get("/lang/en?next=/login", follow_redirects=False)
+        r = self.client.post("/lang/en", data={"next": "/login"}, follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         self.assertEqual(r.headers["location"], "/login")
         page = self.client.get("/login")
@@ -118,16 +118,17 @@ class I18nWebTests(unittest.TestCase):
         self.assertIn("Restricted access", page.text)
 
     def test_invalid_language_is_404(self):
-        self.assertEqual(self.client.get("/lang/xx").status_code, 404)
+        self.assertEqual(self.client.post("/lang/xx", data={"next": "/"}).status_code, 404)
 
     def test_switch_rejects_external_redirect(self):
-        r = self.client.get(
-            "/lang/en?next=https://evil.example", follow_redirects=False)
+        r = self.client.post(
+            "/lang/en", data={"next": "https://evil.example"},
+            follow_redirects=False)
         self.assertEqual(r.headers["location"], "/")
 
     def test_tenant_language_persists_for_the_workspace(self):
         self._login("mario@rossi.it")
-        self.client.get("/lang/en?next=/")
+        self.client.post("/lang/en", data={"next": "/"})
         self.assertEqual(self.store.tenant(self.tid)["lang"], "en")
         page = self.client.get("/")
         self.assertIn('<html lang="en">', page.text)
@@ -138,7 +139,7 @@ class I18nWebTests(unittest.TestCase):
 
     def test_flash_message_is_translated(self):
         self._login("mario@rossi.it")
-        self.client.get("/lang/en?next=/")
+        self.client.post("/lang/en", data={"next": "/"})
         page = self.client.get("/?m=Target+aggiunto")
         self.assertIn("Target added", page.text)
         self.assertNotIn("Target aggiunto", page.text)
@@ -147,7 +148,7 @@ class I18nWebTests(unittest.TestCase):
         target = self.store.create_target(
             self.tid, "client-site.it", "Cliente", "80,443", "")
         self._login("mario@rossi.it")
-        self.client.get("/lang/en?next=/")
+        self.client.post("/lang/en", data={"next": "/"})
         page = self.client.get(f"/targets/{target}")
         self.assertIn("Scan tools", page.text)
         self.assertIn("Request authorization (nullaosta)", page.text)
@@ -165,7 +166,7 @@ class I18nWebTests(unittest.TestCase):
 
     def test_platform_admin_uses_cookie_language(self):
         self._login(ADMIN, "boot-secret")
-        self.client.get("/lang/en?next=/admin")
+        self.client.post("/lang/en", data={"next": "/admin"})
         page = self.client.get("/admin")
         self.assertIn('<html lang="en">', page.text)
         self.assertIn("New tenant", page.text)

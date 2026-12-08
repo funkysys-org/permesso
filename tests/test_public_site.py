@@ -40,7 +40,7 @@ class PublicHomeTests(unittest.TestCase):
         self.assertNotIn("I tuoi target", r.text)
 
     def test_anonymous_home_is_english_after_switch(self):
-        self.client.get("/lang/en?next=/")
+        self.client.post("/lang/en", data={"next": "/"})
         r = self.client.get("/")
         self.assertIn('<html lang="en">', r.text)
         self.assertIn("Authorized security scanning", r.text)
@@ -60,7 +60,7 @@ class PublicHomeTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("Domande frequenti", r.text)
         self.assertIn("Posso scansionare un sito senza autorizzazione?", r.text)
-        self.client.get("/lang/en?next=/faq")
+        self.client.post("/lang/en", data={"next": "/faq"})
         r = self.client.get("/faq")
         self.assertIn("Frequently asked questions", r.text)
         self.assertIn("Can I scan a site without authorization?", r.text)
@@ -79,7 +79,7 @@ class PublicHomeTests(unittest.TestCase):
             self.assertIn("2026-12-08", r.text)
 
     def test_legal_pages_are_english_after_switch(self):
-        self.client.get("/lang/en?next=/privacy")
+        self.client.post("/lang/en", data={"next": "/privacy"})
         r = self.client.get("/privacy")
         self.assertIn("Data controller", r.text)
         self.assertIn("Data subject rights", r.text)
@@ -141,7 +141,7 @@ class PublicHomeTests(unittest.TestCase):
         r = self.client.get("/non-esiste")
         self.assertEqual(r.status_code, 404)
         self.assertIn("Pagina non trovata", r.text)
-        self.client.get("/lang/en?next=/non-esiste")
+        self.client.post("/lang/en", data={"next": "/non-esiste"})
         r = self.client.get("/non-esiste")
         self.assertIn("Page not found", r.text)
 

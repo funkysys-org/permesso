@@ -23,8 +23,8 @@ header button{background:transparent;color:#c9d6e5;border:1px solid #3d5a7a;bord
 .nav a.on{color:#fff;border-bottom-color:#2EE6A6;font-weight:600}
 .nav .nav-sep{color:#7d93ab;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;margin:0 8px 0 16px}
 .lang{display:flex;gap:4px;align-items:center}
-.lang a{color:#9db2c8;text-decoration:none;font-size:.75rem;padding:2px 6px;border:1px solid #3d5a7a;border-radius:4px}
-.lang a.on{color:#fff;border-color:#2EE6A6}
+.lang a,.lang button{color:#9db2c8;text-decoration:none;font-size:.75rem;padding:2px 6px;border:1px solid #3d5a7a;border-radius:4px;background:transparent;cursor:pointer}
+.lang a.on,.lang button.on{color:#fff;border-color:#2EE6A6}
 main{max-width:960px;margin:26px auto;padding:0 18px}
 .card{background:#fff;border:1px solid #dbe3ec;border-radius:10px;padding:18px 22px;margin:14px 0}
 h2{font-size:1.05rem;margin:2px 0 12px}
@@ -54,8 +54,14 @@ code{background:#f1f4f8;padding:2px 6px;border-radius:4px;word-break:break-all;f
 <div class="spacer"></div>
 {% set here = request.url.path + (("?" + request.url.query) if request.url.query else "") %}
 <div class="lang" aria-label="{{ t("Lingua") }}">
-  <a href="/lang/it?next={{ here|urlencode }}" class="{{ 'on' if lang == 'it' else '' }}">IT</a>
-  <a href="/lang/en?next={{ here|urlencode }}" class="{{ 'on' if lang == 'en' else '' }}">EN</a>
+  <form method="post" action="/lang/it">
+    <input type="hidden" name="next" value="{{ here }}">
+    <button type="submit" class="{{ 'on' if lang == 'it' else '' }}">IT</button>
+  </form>
+  <form method="post" action="/lang/en">
+    <input type="hidden" name="next" value="{{ here }}">
+    <button type="submit" class="{{ 'on' if lang == 'en' else '' }}">EN</button>
+  </form>
 </div>
 {% if user %}
 <form method="post" action="/logout"><button class="sec">{{ t("Esci") }}</button></form>
