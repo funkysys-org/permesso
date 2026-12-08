@@ -8,6 +8,7 @@ Billing is Stripe Checkout + webhook when configured.
 from __future__ import annotations
 
 import datetime as dt
+import html
 import json
 import os
 import time
@@ -120,7 +121,11 @@ class Settings:
 
 def _local_path(value: str) -> str:
     """Only allow same-site absolute paths in redirect targets."""
-    return value if value.startswith("/") and not value.startswith("//") else "/"
+    if not value.startswith("/") or value.startswith("//"):
+        return "/"
+    if "\\" in value:
+        return "/"
+    return value
 
 
 def _validate_ports(ports: str) -> str | None:
@@ -514,7 +519,7 @@ def create_app(settings: Settings | None = None,
                     "in corso", lang) + '</span>',
                 "failed": '<span class="badge b-bad">' + i18n.translate(
                     "fallita", lang) + '</span>',
-            }.get(s["status"], f'<span class="badge b-mut">{s["status"]}</span>')
+            }.get(s["status"], f'<span class="badge b-mut">{html.escape(str(s["status"]))}</span>')
             if s["origin"] == "import":
                 status_badge += ' <span class="badge b-mut">⤓ ' + \
                     i18n.translate("importata", lang) + '</span>'

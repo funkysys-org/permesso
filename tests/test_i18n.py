@@ -10,7 +10,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 from panel.app import i18n, mailer, security
-from panel.app.main import Settings, create_app
+from panel.app.main import Settings, _local_path, create_app
 
 ADMIN = "admin@funkysys.org"
 PW = "pw-segreta-1"
@@ -42,6 +42,12 @@ class I18nUnitTests(unittest.TestCase):
     def test_unknown_language_falls_back_to_italian(self):
         self.assertEqual(i18n.normalize("xx"), "it")
         self.assertEqual(i18n.translate("Accedi", "xx"), "Accedi")
+
+    def test_redirect_path_rejects_backslash_and_protocol_relative(self):
+        self.assertEqual(_local_path("/\\evil.example"), "/")
+        self.assertEqual(_local_path("//evil.example"), "/")
+        self.assertEqual(_local_path("https://evil.example"), "/")
+        self.assertEqual(_local_path("/targets/abc"), "/targets/abc")
 
 
 class I18nCoverageTests(unittest.TestCase):
@@ -164,6 +170,17 @@ class I18nWebTests(unittest.TestCase):
         self.assertIn('<html lang="en">', page.text)
         self.assertIn("New tenant", page.text)
         self.assertIn("Invite user", page.text)
+
+    def test_unknown_scan_status_is_escaped(self):
+        target = self.store.create_target(
+            self.tid, "client-site.it", "Cliente", "80,443", "")
+        sid = self.store.create_scan(self.tid, target)
+        payload = "<img src=x onerror=alert(1)>"
+        self.store.x("UPDATE scans SET status=? WHERE id=?", (payload, sid))
+        self._login("mario@rossi.it")
+        page = self.client.get(f"/targets/{target}")
+        self.assertNotIn(payload, page.text)
+        self.assertIn("&lt;img src=x onerror=alert(1)&gt;", page.text)
 
 
 class I18nMailTests(unittest.TestCase):
