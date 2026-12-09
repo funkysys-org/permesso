@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Repository split.** The hosted multi-tenant panel and its cloud
+  operations moved to the private `con-permesso` product. This public
+  repository now contains the open-source CLI and the Nullaosta consent
+  authority only; `docker-compose.yml` starts Nullaosta alone. The panel
+  consumes the public `permesso` release as a pinned dependency.
+
 ## 0.7.0 — 2026-12-09
 
 - **core: open-core contracts for con-permesso.** Public

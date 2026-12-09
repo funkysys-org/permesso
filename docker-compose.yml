@@ -1,25 +1,12 @@
-# permesso deployment stack: consent authority + multitenant platform.
-# The ONE compose: run from the repo root —  docker compose up -d --build
-# (per-service .env files: service/.env and panel/.env)
+# Nullaosta consent authority (public). The hosted multi-tenant panel
+# is a separate product and is not part of this repository.
 services:
   nullaosta:
     build: ./service
     container_name: nullaosta
     ports:
-      - "127.0.0.1:8321:8321"   # host nginx proxies nullaosta.funkysys.org here
+      - "127.0.0.1:8321:8321"   # host nginx proxies nullaosta.example.org here
     volumes:
-      - ./service/data:/data    # same path as the standalone deploy: seed/db preserved
+      - ./service/data:/data    # seed + db: back this up
     env_file: ./service/.env
     restart: unless-stopped
-
-  permesso-platform:
-    build: ./panel
-    container_name: permesso-platform
-    ports:
-      - "127.0.0.1:8322:8322"   # host nginx proxies permesso.funkysys.org here
-    volumes:
-      - ./panel/data:/data
-    env_file: ./panel/.env
-    restart: unless-stopped
-    depends_on:
-      - nullaosta              # platform re-fetches the issuer key lazily anyway

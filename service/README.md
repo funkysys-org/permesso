@@ -37,14 +37,13 @@ admin; la catena rileva qualsiasi modifica retroattiva).
 
 ## Deploy (docker compose + nginx tuo)
 
-Il deploy è **un solo stack** dalla root del repo (niente compose dentro
-`service/` o `panel/`):
+Il deploy è **un solo stack** dalla root del repo:
 
 ```bash
 git clone https://github.com/funkysys-org/permesso.git
 cd permesso
 cp service/.env.example service/.env && nano service/.env   # ADMIN_TOKEN, SMTP (opzionale)
-docker compose up -d --build                                 # nullaosta + platform
+docker compose up -d --build                                 # nullaosta
 curl http://127.0.0.1:8321/healthz     # {"ok": true, "key_id": "..."}
 ```
 

@@ -145,6 +145,10 @@ behind your nginx; permesso verifies its tokens **offline** via a pinned
 public key. Deploy guide, nginx snippet and the security/limits notes are
 in the service README.
 
+The hosted multi-tenant panel is a separate proprietary product; this
+repository contains the open-source CLI and the Nullaosta consent
+authority.
+
 ## Use it with AI agents
 
 The skill that drives permesso ships in the open `SKILL.md` format —

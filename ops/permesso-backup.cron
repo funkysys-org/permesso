@@ -1,2 +1,0 @@
-# Permesso backup — daily at 03:17, log to /var/log/permesso-backup.log
-17 3 * * * root PERMESSO_ROOT=/opt/permesso /opt/permesso/ops/backup.sh >> /var/log/permesso-backup.log 2>&1
