@@ -14,7 +14,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-ALL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei", "ssh_audit")
+from permesso.adapters import REMOTE_ADAPTERS
+
+ALL_ADAPTERS = REMOTE_ADAPTERS
 
 
 @dataclass(frozen=True)

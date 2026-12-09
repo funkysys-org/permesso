@@ -51,6 +51,25 @@ class AuthorizationTest(unittest.TestCase):
         with self.assertRaises(authz.AuthorizationError):
             authz.verify("never-authorized.example", self.key, self.auth_dir)
 
+    def test_public_canonical_json_is_stable(self):
+        payload = {"b": 2, "a": 1}
+        self.assertEqual(authz.canonical_json(payload),
+                         b'{"a":1,"b":2}')
+        self.assertEqual(authz.canonical_json(payload),
+                         authz._canonical(payload))
+
+    def test_expiry_helpers(self):
+        future = {"expires_at": "2099-01-01T00:00:00+00:00"}
+        past = {"expires_at": "2020-01-01T00:00:00+00:00"}
+        naive = {"expires_at": "2020-01-01T00:00:00"}
+        self.assertFalse(authz.is_expired(future))
+        self.assertTrue(authz.is_expired(past))
+        self.assertTrue(authz.is_expired(naive))
+        self.assertIsNotNone(authz.expires_at(future))
+        self.assertIsNone(authz.expires_at({}))
+        self.assertIsNone(authz.expires_at({"expires_at": "not-a-date"}))
+        self.assertFalse(authz.is_expired({}))
+
     # ---- port-scope consent (0.6.4) ---------------------------------
     def _auth_ports(self, ports, target="www.example.com"):
         return authz.authorize(

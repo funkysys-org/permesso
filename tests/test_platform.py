@@ -65,8 +65,10 @@ class PlatformFlowTest(unittest.TestCase):
         self.port = sock.getsockname()[1]
         sock.close()
         proc = subprocess.Popen(
-            ["python3", "examples/local_target.py", "--port", str(self.port)],
-            cwd="/workspace/permesso")
+            [sys.executable, str(Path(__file__).resolve().parents[1]
+                                 / "examples" / "local_target.py"),
+             "--port", str(self.port)],
+            cwd=str(Path(__file__).resolve().parents[1]))
         self.addCleanup(proc.terminate)
         for _ in range(50):
             try:

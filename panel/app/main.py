@@ -21,6 +21,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from permesso.adapters import REMOTE_ADAPTERS
+
 from . import billing
 from . import consent_state
 from . import i18n
@@ -38,7 +40,7 @@ SEV_COLORS = {"CRITICAL": "#a4080e", "HIGH": "#d13b10", "MEDIUM": "#b8860b",
               "LOW": "#3a7a2a", "INFO": "#5b6470"}
 
 # tools selectable per target in the web UI (validated allowlist)
-PANEL_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei", "ssh_audit")
+PANEL_ADAPTERS = REMOTE_ADAPTERS
 
 # plan registry lives in .plans (shared with the worker, fail-closed)
 

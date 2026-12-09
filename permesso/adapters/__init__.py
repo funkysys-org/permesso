@@ -34,7 +34,9 @@ def _extended_registry() -> dict[str, type[Adapter]]:
     return reg
 
 
-ALL_ADAPTERS = ("passive", "wordpress", "nuclei", "testssl", "ssh_audit", "lynis")
+REMOTE_ADAPTERS = ("passive", "wordpress", "testssl", "nuclei", "ssh_audit")
+IMPORT_ADAPTERS = ("lynis",)
+ALL_ADAPTERS = REMOTE_ADAPTERS + IMPORT_ADAPTERS
 
 
 def resolve(names: str | None) -> list[Adapter]:

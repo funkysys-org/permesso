@@ -4,48 +4,42 @@ The signed artifact's ``authorization.expires_at`` is the source of
 truth for whether a consent is still usable. The panel stores the
 artifact as text; this module centralizes the parsing so the UI, the
 manual scan route, the worker and the scheduler agree.
+
+The actual parsing/comparison semantics live in the public core
+(:mod:`permesso.authorization`) so the CLI gate and the panel cannot
+drift apart.
 """
 from __future__ import annotations
 
-import datetime as dt
 import json
 
+from permesso import authorization as authz
 
-def expires_at(consent) -> dt.datetime | None:
-    """The artifact's expiry as an aware datetime, or None if absent
-    or unparseable."""
+
+def _payload(consent) -> dict:
     if not consent:
-        return None
+        return {}
     try:
         artifact = consent["artifact"]
     except (KeyError, IndexError, TypeError):
-        return None
+        return {}
     if not artifact:
-        return None
+        return {}
     try:
         doc = json.loads(artifact)
     except (ValueError, TypeError):
-        return None
-    raw = (doc.get("authorization") or {}).get("expires_at")
-    if not raw:
-        return None
-    try:
-        exp = dt.datetime.fromisoformat(raw)
-    except (ValueError, TypeError):
-        return None
-    if exp.tzinfo is None:
-        exp = exp.replace(tzinfo=dt.timezone.utc)
-    return exp
+        return {}
+    return doc.get("authorization") or {}
 
 
-def is_expired(consent, now: dt.datetime | None = None) -> bool:
+def expires_at(consent):
+    """The artifact's expiry as an aware datetime, or None if absent
+    or unparseable."""
+    return authz.expires_at(_payload(consent))
+
+
+def is_expired(consent, now=None):
     """True only when the artifact carries a parseable expiry in the
     past. Missing/unparseable expiry is left to the CLI gate, which
     remains the final authority."""
-    exp = expires_at(consent)
-    if exp is None:
-        return False
-    now = now or dt.datetime.now(dt.timezone.utc)
-    if now.tzinfo is None:
-        now = now.replace(tzinfo=dt.timezone.utc)
-    return now > exp
+    return authz.is_expired(_payload(consent), now=now)

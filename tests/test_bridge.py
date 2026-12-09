@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from permesso import authorization as authz
 from permesso import ed25519
 from service.app import dnsquery, mailer
-from service.app.main import Settings, create_app
+from service.app.main import ConsentService, Settings, create_app
 
 GRANTOR = "owner@client-site.it"
 
@@ -37,6 +37,17 @@ def request_scan_permission(client: TestClient, target="client-site.it",
     })
     assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+def test_service_signs_with_public_canonical_json():
+    tmp = tempfile.mkdtemp()
+    svc = ConsentService(Settings(base_url="http://test", data_dir=tmp,
+                                  admin_token="test-admin"))
+    payload = {"b": 2, "a": 1}
+    with mock.patch("service.app.main.canonical_json",
+                    return_value=b"canonical") as canon:
+        svc.sign(payload)
+    canon.assert_called_once_with(payload)
 
 
 def pin_service_key(client: TestClient, tmp: Path) -> tuple[str, str]:

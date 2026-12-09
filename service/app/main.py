@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from permesso import ed25519
+from permesso.authorization import canonical_json
 
 from . import dnsquery, mailer
 from .store import Store, utcnow
@@ -74,10 +75,6 @@ class CreateRequest(BaseModel):
     subject: dict                    # machine-readable what ({"app": ..., ...})
     days: int = 30                   # validity of the grant once consented
     grantor_contact: str | None = None
-
-
-def _canonical(payload: dict) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
 
 
 def _normalize_ports(value) -> str | None:
@@ -135,7 +132,7 @@ class ConsentService:
         return ed25519.fingerprint(self.public_key)
 
     def sign(self, payload: dict) -> str:
-        return ed25519.sign(self.seed, _canonical(payload)).hex()
+        return ed25519.sign(self.seed, canonical_json(payload)).hex()
 
     def artifact_for(self, row, grantor_email: str) -> str:
         """Signed artifact: permesso-scan .auth.json, or generic receipt."""

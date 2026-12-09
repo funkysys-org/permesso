@@ -10,7 +10,8 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from panel.app import plans, security
-from panel.app.main import Settings, create_app
+from panel.app.main import PANEL_ADAPTERS, Settings, create_app
+from permesso.adapters import REMOTE_ADAPTERS
 
 ADMIN = "admin@funkysys.org"
 PW = "boot-secret"
@@ -29,6 +30,10 @@ class PlanRegistryTests(unittest.TestCase):
     def test_unknown_plan_stays_fail_closed(self):
         self.assertEqual(plans.allowed_for("mystery"), ("passive",))
         self.assertEqual(plans.allowed_for(None), ("passive",))
+
+    def test_adapter_catalog_comes_from_core(self):
+        self.assertEqual(PANEL_ADAPTERS, REMOTE_ADAPTERS)
+        self.assertEqual(plans.ALL_ADAPTERS, REMOTE_ADAPTERS)
 
     def test_plan_prices_and_limits(self):
         free = plans.plan_for("free")

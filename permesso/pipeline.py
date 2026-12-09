@@ -12,6 +12,9 @@ from .targets import TargetSpec
 from .triage import enhance, executive_summary
 
 
+SCAN_SCHEMA_VERSION = "0.1.0"
+
+
 @dataclass
 class ScanResult:
     host: str
@@ -27,7 +30,7 @@ class ScanResult:
     def to_dict(self) -> dict:
         return {
             "product": "permesso",
-            "version": "0.1.0",
+            "version": SCAN_SCHEMA_VERSION,
             "host": self.host,
             "ports": self.ports,
             "started_at": self.started_at,

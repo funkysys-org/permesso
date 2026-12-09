@@ -36,8 +36,44 @@ class AuthorizationError(Exception):
     """Raised when a scan is attempted without valid authorization."""
 
 
-def _canonical(payload: dict) -> bytes:
+def canonical_json(payload: dict) -> bytes:
+    """Stable JSON encoding used by every signature scheme."""
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+
+
+# Backward-compatible private alias (older callers/imports).
+_canonical = canonical_json
+
+
+def expires_at(payload: dict) -> dt.datetime | None:
+    """Parse ``payload['expires_at']`` as an aware datetime, or None."""
+    if not isinstance(payload, dict):
+        return None
+    raw = payload.get("expires_at")
+    if not raw:
+        return None
+    try:
+        exp = dt.datetime.fromisoformat(raw)
+    except (ValueError, TypeError):
+        return None
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=dt.timezone.utc)
+    return exp
+
+
+def is_expired(payload: dict, now: dt.datetime | None = None) -> bool:
+    """True only for a parseable expiry in the past.
+
+    Missing/unparseable expiry is left to the CLI gate, which remains
+    the final authority.
+    """
+    exp = expires_at(payload)
+    if exp is None:
+        return False
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=dt.timezone.utc)
+    return now > exp
 
 
 def load_or_create_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
@@ -161,10 +197,10 @@ def authorize(
         # and enforced at scan time (see verify)
         payload["ports"] = sorted(ports)
     if scheme == "ed25519":
-        signature = ed25519.sign(key, _canonical(payload)).hex()
+        signature = ed25519.sign(key, canonical_json(payload)).hex()
         kid = ed25519.fingerprint(ed25519.public_key(key))
     else:
-        signature = hmac.new(key, _canonical(payload), hashlib.sha256).hexdigest()
+        signature = hmac.new(key, canonical_json(payload), hashlib.sha256).hexdigest()
         kid = key_id(key)
     doc = {"authorization": payload, "signature": signature,
            "key_id": kid, "scheme": scheme}
@@ -236,13 +272,13 @@ def verify(target: str, key: bytes, auth_dir: str = DEFAULT_AUTH_DIR,
         pub, reason = _resolve_issuer_pubkey(doc, key_path, trusted_dir)
         if reason:
             raise AuthorizationError(reason)
-        if not ed25519.verify(pub, _canonical(payload), bytes.fromhex(signature)):
+        if not ed25519.verify(pub, canonical_json(payload), bytes.fromhex(signature)):
             raise AuthorizationError(
                 f"Authorization signature mismatch for '{target}' — "
                 "document tampered or wrong issuer key."
             )
     else:
-        expected = hmac.new(key, _canonical(payload), hashlib.sha256).hexdigest()
+        expected = hmac.new(key, canonical_json(payload), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(signature, expected):
             raise AuthorizationError(
                 f"Authorization signature mismatch for '{target}' — file tampered or wrong key."
