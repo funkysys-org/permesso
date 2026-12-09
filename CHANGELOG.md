@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-09
+
+- **core: open-core contracts for con-permesso.** Public
+  `canonical_json()`, `expires_at()`/`is_expired()` helpers,
+  `SCAN_SCHEMA_VERSION`, and `REMOTE_ADAPTERS`/`IMPORT_ADAPTERS`.
+  Nullaosta signs with the public canonical JSON; the panel delegates
+  consent expiry and adapter catalog to the core. No behavior change;
+  contract tests added.
+
 - **panel: public site + legal/GDPR pages.** Anonymous visitors get a
   marketing home (product, how it works, checks, live plan prices) while
   authenticated users keep the dashboard. New public FAQ, privacy,
