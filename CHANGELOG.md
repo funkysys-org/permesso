@@ -2,11 +2,17 @@
 
 ## Unreleased
 
+- **Nullaosta split.** The consent authority moved to its own public
+  repository, [funkysys-org/nullaosta](https://github.com/funkysys-org/nullaosta).
+  `service/`, the Nullaosta-only `docker-compose.yml`, and the
+  service-side tests were removed from this repository. The `permesso`
+  CLI/core and the `permesso-scan` artifact format are unchanged. Tag
+  `v0.7.0` remains the last tree that bundled the service.
 - **Repository split.** The hosted multi-tenant panel and its cloud
   operations moved to the private `con-permesso` product. This public
-  repository now contains the open-source CLI and the Nullaosta consent
-  authority only; `docker-compose.yml` starts Nullaosta alone. The panel
-  consumes the public `permesso` release as a pinned dependency.
+  repository now contains the open-source CLI and authorization core;
+  the panel consumes the public `permesso` release as a pinned
+  dependency.
 
 ## 0.7.0 — 2026-12-09
 

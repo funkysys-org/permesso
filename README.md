@@ -135,19 +135,21 @@ carry the consent provenance (`issuer · scheme · key id`) in the
 authorization section — evidence of *who* authorized the scan, not just
 that a file existed.
 
-## nullaosta — the consent authority (`service/`)
+## Nullaosta — the consent authority
 
-The service that turns consent into third-party-verifiable evidence lives
-in [`service/`](service/README.md): a general authorization service
-(grantee asks → grantor proves → signed artifact) of which permesso scan
-authorizations are the first application. Self-hosted with docker compose
-behind your nginx; permesso verifies its tokens **offline** via a pinned
-public key. Deploy guide, nginx snippet and the security/limits notes are
-in the service README.
+Nullaosta now lives in its own public repository:
+**https://github.com/funkysys-org/nullaosta**.
 
-The hosted multi-tenant panel is a separate proprietary product; this
-repository contains the open-source CLI and the Nullaosta consent
-authority.
+It is a general consent authority (grantee asks → grantor proves →
+signed artifact) of which Permesso is the first application profile.
+The `permesso` package verifies Nullaosta-issued `.auth.json` artifacts
+**offline** through a pinned public key; the private seed never leaves
+the authority.
+
+The last `permesso` tag that bundled the service source is `v0.7.0`.
+Current `permesso` releases are CLI/core only.
+
+The hosted multi-tenant panel is a separate proprietary product.
 
 ## Use it with AI agents
 
