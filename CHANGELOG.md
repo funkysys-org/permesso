@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-10
+
 - **nuclei: `safe` and `deep` profiles.** The adapter now runs all
   configured URLs in one invocation, identifies itself with a
   `Permesso/<version>` User-Agent, disables OAST callbacks and redirect
