@@ -104,6 +104,24 @@ pipx install ssh-audit        # SSH algorithms + CVE audit
 #             then: permesso scan --target <host> --lynis-report /path/to/lynis-report.dat
 ```
 
+### Nuclei profiles
+
+`--nuclei-profile` selects one of two explicit profiles (default `safe`):
+
+- **safe** — all configured URLs in one run, 20 req/s, 10 concurrent
+  templates, no OAST callbacks (`-ni`), no redirect following (`-dr`),
+  informational templates excluded. Built for production SMB sites.
+- **deep** — every severity (including `info`), 40 req/s, 20 concurrent
+  templates; same OAST/redirect safety rails.
+
+Both profiles send a `Permesso/<version>` User-Agent and keep
+request/response bodies out of the scan JSON (`-omit-raw`).
+
+```bash
+permesso scan --target example.com --nuclei-profile safe
+permesso scan --target example.com --nuclei-profile deep
+```
+
 Development install:
 
 ```bash

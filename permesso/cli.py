@@ -93,6 +93,7 @@ def _cmd_scan(args) -> int:
         "auth_dir": args.auth_dir or authz.DEFAULT_AUTH_DIR,
         "key_path": args.key_path or authz.DEFAULT_KEY_PATH,
         "adapter_timeout": args.adapter_timeout,
+        "nuclei_profile": args.nuclei_profile,
         "lynis_report": args.lynis_report,
         "plain_language": args.plain_language,
         "lang": args.lang,
@@ -291,6 +292,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--key-path", default=None)
     p.add_argument("--auth-dir", default=None)
     p.add_argument("--adapter-timeout", type=int, default=600)
+    p.add_argument("--nuclei-profile", choices=("safe", "deep"),
+                   default="safe",
+                   help="nuclei profile: safe (default, bounded) or deep "
+                        "(all severities, same safety rails)")
     p.add_argument("--lynis-report", default=None,
                    help="path to a lynis-report.dat from the target server")
     p.add_argument("--branding", default=None, help="branding.json path")

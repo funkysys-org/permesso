@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **nuclei: `safe` and `deep` profiles.** The adapter now runs all
+  configured URLs in one invocation, identifies itself with a
+  `Permesso/<version>` User-Agent, disables OAST callbacks and redirect
+  following, bounds request rate/concurrency, and keeps raw
+  request/response bodies out of the scan JSON. `safe` (default) skips
+  informational templates; `deep` keeps every severity. Findings carry
+  matcher, extracted results, IP, CVE/CWE and CVSS metadata when Nuclei
+  provides them. Select with `permesso scan --nuclei-profile safe|deep`.
 - **Nullaosta split.** The consent authority moved to its own public
   repository, [funkysys-org/nullaosta](https://github.com/funkysys-org/nullaosta).
   `service/`, the Nullaosta-only `docker-compose.yml`, and the
